@@ -1,0 +1,1442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Superstore Sales & Profit Dashboard</title>
+<script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  .tab-btn {
+    transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  #tooltip {
+    position: fixed;
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0;
+    transition: opacity 0.1s ease;
+    max-width: 260px;
+  }
+  .tile {
+    transition: transform 0.12s ease, opacity 0.12s ease, stroke-width 0.12s ease;
+    cursor: pointer;
+  }
+  .tile:hover { transform: translateY(-1px); }
+  .sortable { cursor: pointer; user-select: none; }
+  .sortable:hover { color: var(--foreground); }
+  .scrollbar-thin::-webkit-scrollbar { height: 6px; width: 6px; }
+  .scrollbar-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  .pill-active {
+    background: var(--primary);
+    color: var(--primary-foreground);
+    border-color: var(--primary);
+  }
+</style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased min-w-0">
+
+<!-- Floating Tooltip -->
+<div id="tooltip" class="rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs shadow-lg text-[var(--foreground)]"></div>
+
+<!-- App Shell -->
+<div class="max-w-[1440px] mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-5 min-w-0">
+
+  <!-- Header -->
+  <header class="flex flex-col gap-3 pb-3 border-b border-[var(--border)]">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-lg sm:text-2xl font-semibold tracking-tight text-[var(--foreground)]">Superstore Sales &amp; Profit Dashboard</h1>
+          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border border-[var(--border)] bg-[var(--card)] text-[var(--muted-foreground)]">
+            first_project_cleaned.csv
+          </span>
+        </div>
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)] mt-0.5">
+          Jan 3, 2014 – Dec 30, 2017 · 9,994 line items · 5,009 orders · 49 US states · 793 customers
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="toggleFiltersBtn" class="sm:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs font-medium text-[var(--foreground)]">
+          <span>Filters</span>
+          <span id="filterBadge" class="hidden px-1.5 py-0.5 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] text-xs"></span>
+        </button>
+        <button id="resetBtn" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition">
+          ↺ Reset
+        </button>
+      </div>
+    </div>
+
+    <!-- Filter Bar (collapsible on mobile) -->
+    <div id="filterBar" class="hidden sm:flex flex-wrap items-center gap-2 sm:gap-3 pt-1">
+      <div class="flex items-center gap-1.5">
+        <label for="fYear" class="text-xs font-medium text-[var(--muted-foreground)]">Year</label>
+        <select id="fYear" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
+          <option value="all">All Years (2014–2017)</option>
+          <option value="0">2014</option>
+          <option value="1">2015</option>
+          <option value="2">2016</option>
+          <option value="3">2017</option>
+        </select>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <label for="fRegion" class="text-xs font-medium text-[var(--muted-foreground)]">Region</label>
+        <select id="fRegion" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
+          <option value="all">All Regions</option>
+          <option value="3">West</option>
+          <option value="1">East</option>
+          <option value="0">Central</option>
+          <option value="2">South</option>
+        </select>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <label for="fCat" class="text-xs font-medium text-[var(--muted-foreground)]">Category</label>
+        <select id="fCat" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs text-[var(--foreground)] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]">
+          <option value="all">All Categories</option>
+          <option value="2">Technology</option>
+          <option value="1">Office Supplies</option>
+          <option value="0">Furniture</option>
+        </select>
+      </div>
+      <div id="activeFilterSummary" class="text-xs text-[var(--muted-foreground)] sm:ml-auto"></div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex items-center gap-1 overflow-x-auto scrollbar-thin whitespace-nowrap -mb-3 pt-1">
+      <button data-tab="overview" class="tab-btn px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium border-b-2 border-[var(--primary)] text-[var(--foreground)]">Overview</button>
+      <button data-tab="products" class="tab-btn px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Products &amp; Sub-Categories</button>
+      <button data-tab="geo" class="tab-btn px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Geography (US)</button>
+      <button data-tab="discounts" class="tab-btn px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Discounts &amp; Shipping</button>
+      <button data-tab="explorer" class="tab-btn px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)]">Explorer</button>
+    </nav>
+  </header>
+
+  <!-- KPI Row (always visible & reactive) -->
+  <section id="kpiRow" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 min-w-0"></section>
+
+  <!-- TAB 1: OVERVIEW -->
+  <main id="tab-overview" class="tab-panel space-y-4 min-w-0">
+    <!-- Auto Insight Strip -->
+    <div id="insightStrip" class="rounded-xl border border-[var(--border)] bg-[var(--card)] px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs"></div>
+
+    <!-- Main Trend + Donut -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 min-w-0">
+      <div class="lg:col-span-2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Sales &amp; Profit Over Time</h2>
+            <p id="trendSubtitle" class="text-xs text-[var(--muted-foreground)]">Monthly revenue bars with net profit trend</p>
+          </div>
+          <div class="flex items-center gap-1.5 text-xs">
+            <button data-gran="month" class="gran-btn px-2.5 py-1 rounded-md border border-[var(--border)] pill-active">Monthly</button>
+            <button data-gran="quarter" class="gran-btn px-2.5 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)]">Quarterly</button>
+            <span class="w-px h-4 bg-[var(--border)] mx-0.5"></span>
+            <button data-tmetric="profit" class="tmetric-btn px-2.5 py-1 rounded-md border border-[var(--border)] pill-active">Profit</button>
+            <button data-tmetric="margin" class="tmetric-btn px-2.5 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)]">Margin %</button>
+          </div>
+        </div>
+        <div id="trendChart" class="w-full overflow-x-auto scrollbar-thin"></div>
+      </div>
+
+      <!-- Segment Donut -->
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 flex flex-col justify-between space-y-3">
+        <div>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">Customer Segment Mix</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Share of sales and profitability</p>
+        </div>
+        <div id="segmentChart" class="flex flex-col items-center gap-3"></div>
+      </div>
+    </div>
+
+    <!-- Region & Category Breakdown -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 min-w-0">
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Regional Performance</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Click any region bar to cross-filter</p>
+          </div>
+          <span class="text-xs text-[var(--muted-foreground)]">Sales · Profit · Margin</span>
+        </div>
+        <div id="regionBreakdown" class="space-y-2.5"></div>
+      </div>
+
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Category Performance</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Click any category bar to cross-filter</p>
+          </div>
+          <span class="text-xs text-[var(--muted-foreground)]">Sales · Profit · Margin</span>
+        </div>
+        <div id="categoryBreakdown" class="space-y-2.5"></div>
+      </div>
+    </div>
+
+    <!-- Yearly Comparison Cards -->
+    <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">Annual Trajectory (2014–2017)</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Filtered by Region &amp; Category · click a year to focus</p>
+        </div>
+      </div>
+      <div id="yearlyCards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+    </div>
+  </main>
+
+  <!-- TAB 2: PRODUCTS & SUB-CATEGORIES -->
+  <section id="tab-products" class="tab-panel hidden space-y-4 min-w-0">
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-4 min-w-0">
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Sub-Category Performance</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">17 sub-categories under current filters</p>
+          </div>
+          <div class="flex items-center gap-1 text-xs">
+            <button data-scsort="profit" class="scsort-btn px-2 py-1 rounded-md border border-[var(--border)] pill-active">Profit</button>
+            <button data-scsort="sales" class="scsort-btn px-2 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)]">Sales</button>
+            <button data-scsort="margin" class="scsort-btn px-2 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)]">Margin</button>
+            <button data-scsort="disc" class="scsort-btn px-2 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)]">Disc %</button>
+          </div>
+        </div>
+        <div id="subcatBars" class="space-y-1.5 overflow-x-auto scrollbar-thin"></div>
+      </div>
+
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">Sales vs. Profit Margin Matrix</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Bubble size = avg discount % · color = category</p>
+          </div>
+          <div class="flex items-center gap-3 text-xs text-[var(--muted-foreground)]">
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-1)"></span>Tech</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-2)"></span>Office</span>
+            <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--chart-3)"></span>Furniture</span>
+          </div>
+        </div>
+        <div id="subcatScatter" class="w-full overflow-x-auto scrollbar-thin"></div>
+      </div>
+    </div>
+
+    <!-- Product Leaderboards -->
+    <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">Product Leaderboards</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Full 2014–2017 aggregates (respects Category filter)</p>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs">
+          <button data-plist="profit" class="plist-btn px-2.5 py-1 rounded-md border border-[var(--border)] pill-active">Top Profit</button>
+          <button data-plist="loss" class="plist-btn px-2.5 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)]">Biggest Losses</button>
+          <button data-plist="sales" class="plist-btn px-2.5 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)]">Top Sales</button>
+        </div>
+      </div>
+      <div id="productTableWrap" class="overflow-x-auto scrollbar-thin"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: GEOGRAPHY -->
+  <section id="tab-geo" class="tab-panel hidden space-y-4 min-w-0">
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-4 min-w-0">
+      <div class="xl:col-span-2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">US State Performance Map</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">49 contiguous states + DC · click a tile to inspect</p>
+          </div>
+          <div class="flex items-center gap-1.5 text-xs">
+            <button data-mapmetric="profit" class="mapmetric-btn px-2.5 py-1 rounded-md border border-[var(--border)] pill-active">Profit</button>
+            <button data-mapmetric="sales" class="mapmetric-btn px-2.5 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)]">Sales</button>
+            <button data-mapmetric="margin" class="mapmetric-btn px-2.5 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)]">Margin %</button>
+          </div>
+        </div>
+        <div id="usMap" class="w-full overflow-x-auto scrollbar-thin"></div>
+        <div id="mapLegend" class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] pt-1"></div>
+      </div>
+
+      <!-- State Detail Inspector -->
+      <div id="stateInspector" class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3"></div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 min-w-0">
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+        <h2 class="text-sm font-semibold text-[var(--foreground)]">Top 10 States by Profit</h2>
+        <div id="topStatesBars" class="space-y-2"></div>
+      </div>
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+        <h2 class="text-sm font-semibold text-[var(--foreground)]">Bottom 10 States by Profit</h2>
+        <div id="bottomStatesBars" class="space-y-2"></div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 min-w-0">
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+        <div>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">Top Cities by Sales</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">2014–2017 totals (respects Region filter)</p>
+        </div>
+        <div id="topCitiesWrap" class="overflow-x-auto scrollbar-thin"></div>
+      </div>
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+        <div>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">Biggest Loss-Making Cities</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">2014–2017 totals (respects Region filter)</p>
+        </div>
+        <div id="worstCitiesWrap" class="overflow-x-auto scrollbar-thin"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: DISCOUNTS & SHIPPING -->
+  <section id="tab-discounts" class="tab-panel hidden space-y-4 min-w-0">
+    <!-- Highlight Alert -->
+    <div id="discInsight" class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 flex flex-wrap items-center justify-between gap-3"></div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 min-w-0">
+      <div class="lg:col-span-2 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+        <div>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">The Discount Profitability Cliff</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Net profit ($) bars paired with % of order lines losing money</p>
+        </div>
+        <div id="discountChart" class="w-full overflow-x-auto scrollbar-thin"></div>
+      </div>
+
+      <!-- Interactive Discount Policy Simulator -->
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-4 flex flex-col justify-between">
+        <div class="space-y-2">
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">Discount Cap Simulator</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Estimate profit impact if deep discounts above the cap were eliminated (assuming affected lines break even at 0% loss or shift to 20% margin baseline).</p>
+          <div class="pt-2 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-[var(--muted-foreground)]">Max Discount Cap</span>
+              <span id="capLabel" class="font-semibold tabular text-[var(--foreground)]">20%</span>
+            </div>
+            <input id="capSlider" type="range" min="0" max="5" step="1" value="2" class="w-full accent-[var(--primary)]" />
+            <div class="flex justify-between text-xs text-[var(--muted-foreground)]">
+              <span>0%</span><span>20%</span><span>40%</span><span>No Cap</span>
+            </div>
+          </div>
+        </div>
+        <div id="simOutput" class="space-y-2 pt-2 border-t border-[var(--border)]"></div>
+      </div>
+    </div>
+
+    <!-- Discount Bucket Table + Ship Mode -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 min-w-0">
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+        <h2 class="text-sm font-semibold text-[var(--foreground)]">Discount Tier Breakdown</h2>
+        <div id="discountTableWrap" class="overflow-x-auto scrollbar-thin"></div>
+      </div>
+      <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+        <div>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">Shipping Mode Performance &amp; Lead Time</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Average order-to-ship days, volume, and margin</p>
+        </div>
+        <div id="shipModeCards" class="space-y-2.5"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 5: EXPLORER -->
+  <section id="tab-explorer" class="tab-panel hidden space-y-4 min-w-0">
+    <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">Notable Orders Explorer</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Top 25 highest-sales &amp; bottom 25 largest-loss orders (respects global filters)</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <input id="orderSearch" type="text" placeholder="Search order, city, state..." class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--background)] text-xs text-[var(--foreground)] w-48 focus:outline-none focus:ring-1 focus:ring-[var(--primary)]" />
+          <div class="flex items-center gap-1">
+            <button data-ofilt="all" class="ofilt-btn px-2 py-1 rounded-md border border-[var(--border)] pill-active">All</button>
+            <button data-ofilt="profit" class="ofilt-btn px-2 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)]">Profit</button>
+            <button data-ofilt="loss" class="ofilt-btn px-2 py-1 rounded-md border border-[var(--border)] text-[var(--muted-foreground)]">Loss</button>
+          </div>
+        </div>
+      </div>
+      <div id="ordersTableWrap" class="overflow-x-auto scrollbar-thin"></div>
+    </div>
+
+    <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 min-w-0 space-y-3">
+      <div>
+        <h2 class="text-sm font-semibold text-[var(--foreground)]">Top Customers by Revenue</h2>
+        <p class="text-xs text-[var(--muted-foreground)]">Full 2014–2017 totals (respects Region filter)</p>
+      </div>
+      <div id="customersTableWrap" class="overflow-x-auto scrollbar-thin"></div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="text-xs text-[var(--muted-foreground)] pt-2 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+    <span>Source: <code class="px-1 py-0.5 rounded bg-[var(--card)] border border-[var(--border)]">first_project_cleaned.csv</code> · Zero missing values · All KPIs cross-filter accurately across Year, Region &amp; Category.</span>
+    <span>Built as an interactive self-contained HTML artifact</span>
+  </footer>
+</div>
+
+<script>
+const D = {"m":{"y":[2014,2015,2016,2017],"r":["Central","East","South","West"],"sg":["Consumer","Corporate","Home Office"],"c":["Furniture","Office Supplies","Technology"],"sc":["Accessories","Appliances","Art","Binders","Bookcases","Chairs","Copiers","Envelopes","Fasteners","Furnishings","Labels","Machines","Paper","Phones","Storage","Supplies","Tables"],"scCat":[2,1,1,1,0,0,2,1,1,0,1,2,1,2,1,1,0],"sh":["Same Day","First Class","Second Class","Standard Class"],"st":["Alabama","Arizona","Arkansas","California","Colorado","Connecticut","Delaware","District of Columbia","Florida","Georgia","Idaho","Illinois","Indiana","Iowa","Kansas","Kentucky","Louisiana","Maine","Maryland","Massachusetts","Michigan","Minnesota","Mississippi","Missouri","Montana","Nebraska","Nevada","New Hampshire","New Jersey","New Mexico","New York","North Carolina","North Dakota","Ohio","Oklahoma","Oregon","Pennsylvania","Rhode Island","South Carolina","South Dakota","Tennessee","Texas","Utah","Vermont","Virginia","Washington","West Virginia","Wisconsin","Wyoming"],"stAb":["AL","AZ","AR","CA","CO","CT","DE","DC","FL","GA","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY"],"stReg":[2,3,2,3,3,1,1,1,2,2,3,0,0,0,0,2,2,1,1,1,0,0,2,0,3,0,3,1,1,3,1,2,0,1,0,3,1,1,2,0,2,0,3,1,2,3,1,0,3],"db":["0%","1\u201319%","20%","21\u201339%","40\u201359%","60%+"],"totCust":793,"totProd":1850,"totCities":604,"totRows":9994,"dateRange":"Jan 3, 2014 \u2013 Dec 30, 2017"},"oc":{"220":73,"223":214,"240":476,"243":1315,"420":278,"423":822,"440":1764,"443":5009,"231":290,"233":422,"241":946,"431":1169,"433":1611,"441":3742,"120":61,"123":170,"140":371,"143":1038,"121":127,"141":778,"421":619,"030":123,"033":313,"040":353,"043":969,"430":595,"031":238,"041":746,"032":99,"042":291,"432":490,"442":1544,"321":204,"323":273,"341":1272,"343":1687,"101":174,"103":234,"401":880,"403":1175,"001":177,"003":230,"201":215,"203":305,"310":156,"313":470,"340":564,"410":488,"413":1401,"130":124,"133":338,"232":115,"242":389,"110":101,"113":296,"111":236,"411":1074,"301":314,"303":406,"202":102,"402":356,"200":114,"400":403,"100":85,"102":84,"142":338,"302":108,"342":526,"212":105,"213":374,"412":443,"211":281,"210":136,"132":99,"131":241,"221":160,"300":124,"000":80,"320":89,"331":400,"333":538,"322":83,"422":255,"011":203,"013":261,"230":153,"312":158,"311":354,"010":95,"112":106,"002":62,"022":56,"023":165,"332":177,"021":128,"012":74,"122":49,"330":195,"222":67,"020":55},"ym":[[0,0,0,0,506,21,11,4,1,0.6,20],[0,0,0,1,1002,88,48,16,3,2.5,78],[0,0,0,2,31,10,3,1,0,0.2,4],[0,0,1,0,199,-22,12,3,1,0.7,6],[0,0,1,1,113,13,18,6,2,2.2,27],[0,0,1,2,124,-31,3,1,1,0.4,2],[0,0,2,0,4379,1130,32,8,0,0.2,36],[0,0,2,1,1955,339,54,17,1,0.7,69],[0,0,2,2,2988,877,39,7,0,0.0,28],[0,0,3,0,1158,-324,15,5,2,1.2,19],[0,0,3,1,1780,349,49,11,1,1.3,40],[0,1,0,0,439,64,13,4,1,0.6,14],[0,1,0,1,263,2,47,13,6,4.8,60],[0,1,0,2,531,229,9,2,0,0.0,8],[0,1,1,1,84,13,8,2,0,0.2,7],[0,1,1,2,115,50,7,1,0,0.0,5],[0,1,2,0,1256,75,6,1,0,0.0,4],[0,1,2,1,51,3,8,3,1,0.7,14],[0,1,2,2,722,201,14,4,0,0.2,17],[0,1,3,0,144,-19,4,2,1,0.2,7],[0,1,3,1,674,158,40,13,0,1.4,52],[0,1,3,2,240,86,3,1,0,0.0,4],[0,2,0,0,3639,-305,35,7,5,2.1,29],[0,2,0,1,1281,-227,77,20,4,3.4,81],[0,2,0,2,907,258,11,3,0,0.7,9],[0,2,1,0,4273,-1399,32,7,5,2.4,35],[0,2,1,1,1023,374,98,22,2,2.7,84],[0,2,1,2,647,216,10,4,0,0.2,16],[0,2,2,0,2741,415,31,9,1,1.6,31],[0,2,2,1,1624,261,112,33,8,7.7,113],[0,2,2,2,28547,-628,29,8,2,1.6,27],[0,2,3,0,3921,162,33,10,3,1.5,43],[0,2,3,1,4678,862,83,27,1,1.6,124],[0,2,3,2,2410,511,34,7,0,0.8,32],[0,3,0,0,1468,-243,11,4,3,0.9,13],[0,3,0,1,1258,179,60,15,0,1.8,48],[0,3,0,2,986,294,9,2,0,0.4,9],[0,3,1,0,929,-141,14,6,4,1.6,23],[0,3,1,1,1757,-173,88,20,6,4.2,79],[0,3,1,2,369,93,18,4,0,0.6,16],[0,3,2,0,2016,448,16,5,0,0.2,19],[0,3,2,1,7089,665,107,22,1,0.8,80],[0,3,2,2,3080,737,34,9,0,0.6,29],[0,3,3,0,3531,491,40,11,1,0.75,51],[0,3,3,1,1052,329,90,26,1,2.0,125],[0,3,3,2,4761,810,49,11,0,1.0,55],[0,4,0,0,2304,-401,34,9,8,3.5,35],[0,4,0,1,798,-257,77,19,5,5.4,60],[0,4,0,2,947,153,10,5,1,1.0,22],[0,4,1,0,2433,-68,28,7,3,1.3,23],[0,4,1,1,1718,627,93,24,1,2.5,99],[0,4,1,2,3099,195,14,4,2,1.2,14],[0,4,2,0,311,23,2,1,0,0.2,6],[0,4,2,1,3416,1053,53,14,1,0.9,33],[0,4,2,2,2053,541,14,6,0,0.2,30],[0,4,3,0,1864,96,33,7,1,1.15,29],[0,4,3,1,1204,325,58,14,0,0.4,55],[0,4,3,2,3502,453,50,12,0,1.2,58],[0,5,0,0,4284,325,38,8,5,2.02,40],[0,5,0,1,4670,987,113,30,5,5.9,127],[0,5,0,2,692,-67,7,4,1,1.0,16],[0,5,1,0,3673,-368,23,8,3,1.7,38],[0,5,1,1,3393,605,108,28,3,4.5,127],[0,5,1,2,3694,743,29,8,2,1.5,31],[0,5,2,0,1824,302,18,5,0,0.2,17],[0,5,2,1,1106,252,32,9,1,1.5,32],[0,5,2,2,1631,424,15,4,0,0.0,15],[0,5,3,0,3426,337,43,9,0,0.8,40],[0,5,3,1,3785,1187,69,17,3,3.1,61],[0,5,3,2,2419,248,26,5,0,1.0,20],[0,6,0,0,2186,-273,18,5,5,2.1,20],[0,6,0,1,3447,-3817,87,21,10,8.2,78],[0,6,0,2,1108,35,26,6,1,0.8,26],[0,6,1,0,1387,239,20,7,2,1.1,27],[0,6,1,1,527,165,48,15,2,1.5,59],[0,6,1,2,1654,443,18,9,2,1.0,32],[0,6,2,0,456,62,16,5,0,0.6,18],[0,6,2,1,317,123,52,10,2,2.0,36],[0,6,2,2,1056,235,5,2,0,0.2,7],[0,6,3,0,6792,346,60,16,4,2.35,66],[0,6,3,1,10830,1047,146,36,1,3.5,131],[0,6,3,2,4186,553,54,11,1,1.2,49],[0,7,0,0,964,59,10,3,1,0.6,16],[0,7,0,1,1187,202,35,10,3,2.7,45],[0,7,0,2,871,368,5,3,0,0.0,14],[0,7,1,0,2010,78,17,4,1,0.4,14],[0,7,1,1,1831,446,129,31,4,4.6,115],[0,7,1,2,741,278,15,4,0,0.0,21],[0,7,2,0,2745,524,40,7,2,0.85,26],[0,7,2,1,2719,327,78,23,3,3.3,85],[0,7,2,2,1593,475,34,6,0,0.4,23],[0,7,3,0,1601,3,40,10,3,1.3,41],[0,7,3,1,5643,1792,134,38,2,3.9,149],[0,7,3,2,6004,766,72,14,2,2.0,70],[0,8,0,0,6190,-253,59,14,9,3.52,66],[0,8,0,1,12489,3668,143,41,15,12.6,185],[0,8,0,2,15730,-1992,62,13,5,3.0,54],[0,8,1,0,10015,1165,84,24,4,2.9,97],[0,8,1,1,8441,1049,230,57,7,7.9,207],[0,8,1,2,6837,1962,52,15,3,2.1,50],[0,8,2,0,525,75,14,4,0,0.6,16],[0,8,2,1,2336,948,64,16,1,2.9,75],[0,8,2,2,4315,-1368,18,7,2,1.4,32],[0,8,3,0,7087,872,51,14,1,1.65,52],[0,8,3,1,4158,1035,187,52,0,2.6,223],[0,8,3,2,3655,1169,36,11,1,1.7,31],[0,9,0,0,295,-91,8,3,3,1.5,11],[0,9,0,1,1759,197,75,21,8,7.6,85],[0,9,0,2,6912,1235,35,8,1,1.2,31],[0,9,1,0,6726,-117,49,12,5,1.9,35],[0,9,1,1,1757,224,82,22,4,3.8,66],[0,9,1,2,462,-44,11,4,2,1.1,7],[0,9,2,0,2225,199,28,7,1,0.6,27],[0,9,2,1,1147,83,42,15,1,1.4,58],[0,9,2,2,1441,372,10,3,0,0.2,4],[0,9,3,0,3058,258,45,10,3,1.35,34],[0,9,3,1,2548,614,133,39,1,3.0,128],[0,9,3,2,3123,519,55,15,2,1.8,48],[0,10,0,0,5190,-240,56,17,13,6.22,73],[0,10,0,1,6127,-611,203,54,12,11.4,248],[0,10,0,2,2741,57,48,13,1,2.0,60],[0,10,1,0,8322,-57,81,19,6,2.7,78],[0,10,1,1,9871,2147,180,52,11,8.8,214],[0,10,1,2,15757,3502,78,17,8,3.0,64],[0,10,2,0,2014,-217,24,5,2,0.6,16],[0,10,2,1,2868,1004,129,30,3,3.8,143],[0,10,2,2,2546,557,34,7,0,0.4,33],[0,10,3,0,6039,217,67,21,5,2.55,79],[0,10,3,1,7996,1873,229,59,2,3.4,242],[0,10,3,2,9157,1062,90,24,3,3.2,105],[0,11,0,0,5443,233,66,16,15,8.0,59],[0,11,0,1,2722,212,126,39,14,13.2,159],[0,11,0,2,2470,443,51,13,4,2.0,49],[0,11,1,0,7265,191,90,20,8,3.2,79],[0,11,1,1,5454,1236,154,35,5,5.2,152],[0,11,1,2,11979,3427,45,15,3,2.6,62],[0,11,2,0,6477,964,46,8,0,0.8,25],[0,11,2,1,1332,213,69,24,6,4.3,99],[0,11,2,2,948,184,17,5,1,0.4,28],[0,11,3,0,11462,623,110,30,3,3.85,111],[0,11,3,1,8498,404,224,56,7,6.5,222],[0,11,3,2,5496,853,81,17,2,3.0,56],[1,0,0,0,1962,-755,24,5,4,1.52,25],[1,0,0,1,150,67,23,7,0,0.6,37],[1,0,0,2,398,85,5,1,0,0.2,5],[1,0,1,0,1653,-672,11,3,3,1.2,14],[1,0,1,1,711,196,24,10,0,0.6,44],[1,0,1,2,2307,-1157,30,9,6,3.5,45],[1,0,2,0,4490,-1793,27,2,1,0.4,8],[1,0,2,1,476,148,28,7,0,0.4,28],[1,0,3,0,3635,206,26,5,1,0.4,22],[1,0,3,1,471,178,35,8,1,1.3,40],[1,0,3,2,1920,216,3,1,0,0.2,7],[1,1,0,0,69,-20,4,2,1,0.6,4],[1,1,0,1,814,-89,19,7,2,1.2,27],[1,1,0,2,1644,439,23,7,0,0.6,29],[1,1,1,0,2138,336,21,4,1,0.4,21],[1,1,1,1,3090,1389,60,15,3,3.1,66],[1,1,1,2,1236,82,12,5,2,1.0,25],[1,1,2,0,551,16,10,2,1,0.4,8],[1,1,2,1,575,204,24,5,0,0.0,16],[1,1,2,2,30,3,1,1,0,0.0,5],[1,1,3,0,376,63,10,3,1,0.4,14],[1,1,3,1,889,310,46,12,0,0.6,46],[1,1,3,2,539,81,9,1,0,0.0,2],[1,2,0,0,4219,80,40,10,7,2.74,40],[1,2,0,1,917,-367,77,19,7,6.4,78],[1,2,0,2,1594,338,27,8,0,1.2,28],[1,2,1,0,517,51,11,3,2,0.6,4],[1,2,1,1,3993,1230,80,23,1,1.9,74],[1,2,1,2,1502,193,22,8,2,0.8,30],[1,2,2,0,1204,137,12,3,0,0.6,12],[1,2,2,1,8590,3729,82,21,2,2.5,91],[1,2,2,2,528,118,12,2,0,0.4,4],[1,2,3,0,6560,1187,48,12,1,0.4,45],[1,2,3,1,2383,817,75,19,0,0.6,70],[1,2,3,2,6720,2220,29,10,0,1.2,35],[1,3,0,0,1724,-204,20,8,6,1.8,33],[1,3,0,1,6692,394,103,30,12,10.6,127],[1,3,0,2,3226,802,39,12,2,2.0,42],[1,3,1,0,2476,92,28,9,2,1.0,42],[1,3,1,1,2308,510,109,29,3,4.0,132],[1,3,1,2,2995,493,38,9,4,1.6,41],[1,3,2,0,3960,465,43,10,2,1.25,51],[1,3,2,1,325,-97,12,7,2,1.3,33],[1,3,2,2,1434,399,16,4,0,0.0,15],[1,3,3,0,2316,-15,16,6,3,1.0,32],[1,3,3,1,3234,671,74,24,0,1.8,91],[1,3,3,2,3506,677,45,12,0,1.8,55],[1,4,0,0,3920,486,48,10,7,3.0,34],[1,4,0,1,1772,197,90,21,5,6.1,81],[1,4,0,2,2932,281,25,7,1,1.4,28],[1,4,1,0,1476,-49,34,9,3,1.1,42],[1,4,1,1,2764,648,125,34,5,4.9,138],[1,4,1,2,3242,1034,17,5,1,0.4,20],[1,4,2,0,227,35,7,2,0,0.4,8],[1,4,2,1,714,217,34,11,1,1.9,40],[1,4,2,2,1043,177,19,4,0,0.6,10],[1,4,3,0,3752,428,37,9,1,0.75,41],[1,4,3,1,3864,669,113,28,1,2.7,121],[1,4,3,2,4426,543,26,6,1,1.0,26],[1,5,0,0,1069,-572,18,3,3,1.4,10],[1,5,0,1,1016,-136,59,15,4,4.4,58],[1,5,0,2,1628,288,14,6,0,0.4,23],[1,5,1,0,2273,-183,28,7,1,1.3,32],[1,5,1,1,4648,1672,63,18,2,3.1,78],[1,5,1,2,522,140,6,3,0,0.2,13],[1,5,2,0,2439,46,30,8,1,0.8,29],[1,5,2,1,4118,498,121,33,7,6.2,138],[1,5,2,2,1994,548,28,9,2,1.0,43],[1,5,3,0,1932,296,36,8,1,0.8,35],[1,5,3,1,866,161,53,19,3,2.8,78],[1,5,3,2,2291,577,30,9,0,1.4,36],[1,6,0,0,2636,-246,33,7,6,2.1,34],[1,6,0,1,1232,-24,76,20,5,5.6,89],[1,6,0,2,3737,575,28,7,0,1.0,38],[1,6,1,0,5271,235,66,15,4,1.9,41],[1,6,1,1,1946,678,119,31,4,3.5,103],[1,6,1,2,4656,1439,34,8,0,0.6,25],[1,6,2,0,852,104,25,7,0,0.8,30],[1,6,2,1,721,326,54,12,2,2.4,54],[1,6,2,2,624,178,24,4,0,0.2,18],[1,6,3,0,4916,-417,38,11,5,2.55,29],[1,6,3,1,820,134,44,15,3,3.0,50],[1,6,3,2,1354,308,16,3,0,0.2,10],[1,7,0,0,2957,-61,34,9,6,2.72,30],[1,7,0,1,2198,88,92,24,8,6.2,90],[1,7,0,2,4146,1005,19,4,0,0.4,16],[1,7,1,0,2037,-435,33,11,5,2.0,43],[1,7,1,1,4719,896,117,29,6,5.2,102],[1,7,1,2,2708,451,35,12,2,1.2,41],[1,7,2,0,46,12,3,1,0,0.2,5],[1,7,2,1,1044,359,50,12,0,0.4,53],[1,7,2,2,4495,1802,26,5,0,0.0,19],[1,7,3,0,4599,-4,42,11,2,1.75,42],[1,7,3,1,3774,866,111,31,0,3.0,139],[1,7,3,2,4175,377,36,10,3,1.8,49],[1,8,0,0,3573,781,39,10,6,2.7,41],[1,8,0,1,637,19,75,19,7,5.4,76],[1,8,0,2,3368,763,30,6,0,0.8,19],[1,8,1,0,12308,-1340,50,18,5,2.8,80],[1,8,1,1,7584,1411,248,72,13,10.6,321],[1,8,1,2,9548,2442,89,23,3,1.4,103],[1,8,2,0,4553,1156,44,12,1,0.4,51],[1,8,2,1,4958,-542,124,33,10,7.1,145],[1,8,2,2,4166,1069,44,8,0,0.4,41],[1,8,3,0,5838,753,72,20,5,1.7,73],[1,8,3,1,6126,1150,238,61,6,6.8,256],[1,8,3,2,1934,548,33,11,1,1.2,51],[1,9,0,0,3412,-545,26,6,4,1.8,15],[1,9,0,1,719,-47,84,21,7,7.4,97],[1,9,0,2,2869,641,42,12,0,1.2,44],[1,9,1,0,2127,212,17,6,2,1.5,22],[1,9,1,1,605,221,65,17,1,1.1,57],[1,9,1,2,3570,1028,33,12,2,0.8,38],[1,9,2,0,1696,-240,23,5,1,0.45,28],[1,9,2,1,2239,-241,43,14,4,3.1,59],[1,9,2,2,151,11,16,3,1,0.4,4],[1,9,3,0,4792,-33,74,19,6,3.4,60],[1,9,3,1,5111,1159,163,37,2,3.3,127],[1,9,3,2,4114,652,45,14,3,2.5,45],[1,10,0,0,6188,620,75,16,8,3.94,64],[1,10,0,1,7284,1249,215,53,17,13.8,221],[1,10,0,2,5431,1392,42,15,2,2.0,57],[1,10,1,0,15101,1925,109,24,3,2.7,82],[1,10,1,1,6020,1213,246,55,8,5.4,208],[1,10,1,2,13603,4725,72,23,4,1.6,89],[1,10,2,0,3140,101,41,13,3,2.25,66],[1,10,2,1,3923,-584,126,29,10,9.0,140],[1,10,2,2,733,84,20,6,3,1.3,28],[1,10,3,0,6452,347,85,24,4,2.6,98],[1,10,3,1,3991,922,212,49,4,6.2,174],[1,10,3,2,4105,481,67,17,3,1.8,62],[1,11,0,0,3862,203,50,16,8,3.62,59],[1,11,0,1,2030,428,128,35,8,5.2,136],[1,11,0,2,10845,3560,69,18,0,2.5,66],[1,11,1,0,6443,-219,67,17,5,3.1,70],[1,11,1,1,4267,978,196,49,5,6.6,166],[1,11,1,2,13969,-771,67,19,5,4.1,67],[1,11,2,0,946,171,27,8,0,1.0,32],[1,11,2,1,3570,-407,112,29,4,4.6,125],[1,11,2,2,804,110,36,8,1,1.2,37],[1,11,3,0,11835,274,113,23,4,4.05,99],[1,11,3,1,6334,1632,248,72,1,5.0,295],[1,11,3,2,10014,2057,90,22,1,2.4,88],[2,0,0,0,3808,208,19,4,2,1.1,17],[2,0,0,1,318,120,24,6,1,1.4,24],[2,0,0,2,1817,146,14,4,2,0.8,19],[2,0,1,0,1108,8,27,7,2,1.1,23],[2,0,1,1,2582,523,86,19,1,1.9,75],[2,0,1,2,1170,268,20,8,2,1.0,33],[2,0,2,0,781,-32,20,3,1,0.6,18],[2,0,2,1,1666,731,31,8,1,1.5,38],[2,0,2,2,1635,208,18,5,0,0.8,18],[2,0,3,0,1925,119,35,8,2,0.6,30],[2,0,3,1,734,231,44,12,0,0.6,43],[2,0,3,2,998,294,20,5,0,0.4,27],[2,1,0,0,394,-87,11,4,3,1.8,21],[2,1,0,1,651,-56,23,5,1,1.2,21],[2,1,0,2,70,1,7,1,0,0.0,2],[2,1,1,0,1365,144,28,7,1,0.4,21],[2,1,1,1,1565,365,51,15,0,1.0,61],[2,1,1,2,220,65,7,3,0,0.0,15],[2,1,2,0,1594,309,24,6,1,0.2,21],[2,1,2,1,3451,774,74,18,2,1.8,39],[2,1,2,2,10568,3102,18,5,0,0.2,5],[2,1,3,0,572,11,6,2,0,0.4,9],[2,1,3,1,1127,248,36,10,0,0.4,48],[2,1,3,2,1401,129,21,7,1,0.6,29],[2,2,0,0,5020,-522,49,12,8,3.52,56],[2,2,0,1,5031,-529,82,24,8,7.5,110],[2,2,0,2,3104,446,40,10,0,1.6,37],[2,2,1,0,4515,-139,67,15,6,2.7,48],[2,2,1,1,3807,771,86,28,6,3.7,85],[2,2,1,2,8442,1813,54,16,8,3.9,51],[2,2,2,0,644,32,24,7,2,0.6,30],[2,2,2,1,2111,465,47,12,1,1.3,46],[2,2,2,2,1484,67,8,2,1,0.4,6],[2,2,3,0,2623,75,22,7,2,1.5,10],[2,2,3,1,6398,355,72,21,2,3.0,63],[2,2,3,2,8538,780,28,9,2,1.4,30],[2,3,0,0,2234,202,29,8,5,2.4,35],[2,3,0,1,3377,-1977,66,16,5,4.6,69],[2,3,0,2,1851,431,22,6,0,0.6,27],[2,3,1,0,3097,450,24,7,2,0.9,33],[2,3,1,1,3995,387,160,46,6,6.1,197],[2,3,1,2,10747,2702,26,7,2,0.8,29],[2,3,2,0,964,220,30,6,0,0.4,27],[2,3,2,1,1050,49,58,16,4,1.9,83],[2,3,2,2,952,158,24,6,0,0.8,27],[2,3,3,0,6917,-507,63,14,3,2.6,60],[2,3,3,1,2225,440,124,35,3,5.0,160],[2,3,3,2,1340,423,9,3,0,0.4,11],[2,4,0,0,4611,439,36,10,7,3.3,34],[2,4,0,1,4327,719,133,35,11,10.4,139],[2,4,0,2,2806,219,26,8,2,1.4,25],[2,4,1,0,1606,316,55,14,1,1.0,54],[2,4,1,1,4319,608,129,40,3,5.3,148],[2,4,1,2,16664,2608,56,15,4,2.9,53],[2,4,2,0,3982,444,47,9,2,1.4,42],[2,4,2,1,3274,749,157,37,10,8.6,137],[2,4,2,2,4705,1076,28,7,0,0.8,23],[2,4,3,0,4921,626,43,10,2,0.8,39],[2,4,3,1,1115,322,102,28,4,4.0,126],[2,4,3,2,4659,537,51,12,1,1.6,53],[2,5,0,0,2420,-461,40,12,10,5.0,54],[2,5,0,1,1420,284,94,22,6,7.2,81],[2,5,0,2,2714,367,38,10,1,1.5,43],[2,5,1,0,2763,-274,33,12,4,2.0,42],[2,5,1,1,6492,1230,207,52,6,5.1,191],[2,5,1,2,2483,642,30,9,0,0.0,33],[2,5,2,0,1267,291,7,1,0,0.0,2],[2,5,2,1,717,173,30,10,1,0.7,21],[2,5,2,2,1472,222,18,7,2,1.2,19],[2,5,3,0,6621,337,48,13,4,1.9,39],[2,5,3,1,2273,781,159,41,0,1.6,116],[2,5,3,2,9704,1158,38,10,1,1.4,39],[2,6,0,0,1951,-279,40,9,5,3.0,31],[2,6,0,1,4243,543,117,32,4,5.9,145],[2,6,0,2,2701,542,45,9,0,0.8,34],[2,6,1,0,1623,75,22,7,1,1.1,24],[2,6,1,1,3703,-412,142,36,6,6.9,115],[2,6,1,2,3198,46,26,8,4,2.3,25],[2,6,2,0,3677,646,26,6,0,0.2,31],[2,6,2,1,1691,360,89,26,2,2.6,95],[2,6,2,2,1194,-35,10,4,1,0.7,8],[2,6,3,0,5818,597,71,17,2,1.75,73],[2,6,3,1,3287,632,125,34,6,4.8,144],[2,6,3,2,6175,1717,45,13,1,2.0,42],[2,7,0,0,1908,24,24,7,5,2.42,28],[2,7,0,1,1830,-146,114,33,10,8.4,140],[2,7,0,2,3244,318,44,10,2,0.8,45],[2,7,1,0,3200,-723,35,9,6,2.7,34],[2,7,1,1,4534,1104,135,27,5,5.0,106],[2,7,1,2,1531,30,33,10,3,1.6,48],[2,7,2,0,1084,-146,21,4,1,0.65,14],[2,7,2,1,1144,228,74,19,3,3.7,75],[2,7,2,2,822,90,11,3,0,0.4,8],[2,7,3,0,6291,350,35,9,1,1.4,44],[2,7,3,1,1452,442,120,31,2,3.2,149],[2,7,3,2,4075,489,47,14,2,2.4,71],[2,8,0,0,8933,-865,90,21,13,5.94,85],[2,8,0,1,4310,-284,222,63,13,12.1,261],[2,8,0,2,4259,586,51,14,1,1.3,60],[2,8,1,0,6028,641,79,26,7,3.2,113],[2,8,1,1,11701,2212,202,55,10,10.3,213],[2,8,1,2,2533,316,35,10,3,1.2,36],[2,8,2,0,4581,513,28,11,3,1.25,50],[2,8,2,1,2794,505,143,36,5,6.1,141],[2,8,2,2,4649,1430,50,11,1,1.2,51],[2,8,3,0,7720,414,87,25,6,3.95,88],[2,8,3,1,4459,1282,267,76,2,5.7,291],[2,8,3,2,11442,2581,62,15,0,2.0,65],[2,9,0,0,826,-111,48,10,6,3.3,38],[2,9,0,1,4636,1564,114,30,2,4.0,144],[2,9,0,2,20370,9308,36,10,1,0.6,45],[2,9,1,0,5348,176,55,14,6,2.2,57],[2,9,1,1,2869,693,106,29,0,1.0,122],[2,9,1,2,6849,2812,34,5,2,0.8,21],[2,9,2,0,829,183,24,9,0,1.2,28],[2,9,2,1,1237,78,85,18,8,6.0,86],[2,9,2,2,1099,122,12,4,0,0.8,20],[2,9,3,0,4870,-393,60,15,3,3.15,58],[2,9,3,1,7540,2344,160,42,3,4.3,176],[2,9,3,2,3215,-534,33,10,2,1.5,26],[2,10,0,0,8187,-182,83,19,12,5.72,87],[2,10,0,1,4393,811,209,56,10,11.1,234],[2,10,0,2,4331,842,86,21,3,3.0,81],[2,10,1,0,6613,6,85,21,8,4.4,80],[2,10,1,1,4457,578,246,68,9,10.4,274],[2,10,1,2,11912,-5427,95,24,8,4.6,104],[2,10,2,0,5835,29,61,15,4,2.25,53],[2,10,2,1,4230,718,99,28,4,4.3,102],[2,10,2,2,5531,2193,33,10,0,0.6,31],[2,10,3,0,11149,966,89,26,6,2.35,109],[2,10,3,1,7407,2580,265,64,4,7.5,222],[2,10,3,2,5367,897,55,18,1,2.1,80],[2,11,0,0,10482,1380,87,20,7,2.72,67],[2,11,0,1,11256,5345,140,29,5,6.3,114],[2,11,0,2,3598,556,56,13,2,1.2,49],[2,11,1,0,9121,734,82,22,6,2.6,86],[2,11,1,1,11776,3439,239,63,7,8.3,247],[2,11,1,2,6748,1355,42,12,1,1.0,49],[2,11,2,0,2684,657,37,8,1,0.4,25],[2,11,2,1,5302,495,108,26,7,5.9,98],[2,11,2,2,2911,597,40,10,2,1.2,36],[2,11,3,0,14392,58,137,34,10,5.35,160],[2,11,3,1,9663,2187,350,89,5,8.6,372],[2,11,3,2,9067,1082,96,26,5,4.1,116],[3,0,0,0,2230,-256,35,10,4,1.7,40],[3,0,0,1,12704,1725,149,40,9,8.8,160],[3,0,0,2,6756,1397,40,11,0,0.8,58],[3,0,1,0,1214,-30,14,5,1,0.8,23],[3,0,1,1,2972,322,42,14,1,1.7,59],[3,0,1,2,1197,64,20,5,3,1.0,19],[3,0,2,0,482,-44,8,2,1,0.2,10],[3,0,2,1,578,10,65,14,6,5.0,60],[3,0,2,2,3756,744,16,4,1,0.9,12],[3,0,3,0,2039,291,29,7,2,0.4,21],[3,0,3,1,5020,1204,139,32,1,2.3,131],[3,0,3,2,5024,1714,40,11,1,1.4,44],[3,1,0,0,1204,-327,11,6,6,2.92,26],[3,1,0,1,1391,-608,56,15,5,4.8,64],[3,1,0,2,739,-64,8,4,2,0.8,17],[3,1,1,0,1774,-85,15,5,3,1.3,17],[3,1,1,1,1515,315,67,20,3,3.1,96],[3,1,1,2,1680,264,18,5,2,1.0,21],[3,1,2,0,789,63,10,3,1,0.4,11],[3,1,2,1,1365,399,12,3,1,0.9,12],[3,1,2,2,29,8,3,1,0,0.0,4],[3,1,3,0,3099,150,35,12,1,1.25,52],[3,1,3,1,3137,848,87,21,1,1.0,94],[3,1,3,2,3579,650,41,12,0,2.0,54],[3,2,0,0,7287,642,47,15,8,3.04,73],[3,2,0,1,3236,347,137,37,10,10.2,107],[3,2,0,2,4982,1066,34,12,1,2.3,41],[3,2,1,0,1579,147,29,12,2,1.6,40],[3,2,1,1,2257,669,125,33,4,4.0,130],[3,2,1,2,3864,372,73,19,5,2.2,69],[3,2,2,0,353,84,7,2,0,0.0,4],[3,2,2,1,2059,480,72,20,2,2.0,66],[3,2,2,2,4231,1831,23,5,0,0.0,13],[3,2,3,0,1674,129,40,9,2,0.6,30],[3,2,3,1,6998,1220,223,55,1,3.2,210],[3,2,3,2,20352,7767,75,19,1,2.0,66],[3,3,0,0,1179,31,20,7,5,2.42,27],[3,3,0,1,1521,-39,95,25,11,8.4,110],[3,3,0,2,683,133,16,4,0,0.6,8],[3,3,1,0,2745,226,40,10,1,1.8,37],[3,3,1,1,6328,1070,150,47,8,8.1,170],[3,3,1,2,1157,-96,16,7,3,1.0,20],[3,3,2,0,2847,-321,56,13,7,2.5,54],[3,3,2,1,4554,1443,85,27,7,7.4,100],[3,3,2,2,2047,234,21,8,2,1.2,29],[3,3,3,0,2295,266,59,14,3,1.05,47],[3,3,3,1,2669,897,138,34,3,3.9,147],[3,3,3,2,8496,-2911,37,7,1,1.1,26],[3,4,0,0,4560,399,43,14,9,3.94,65],[3,4,0,1,5556,1082,164,45,13,10.5,183],[3,4,0,2,1473,284,27,8,0,1.2,33],[3,4,1,0,2419,-72,51,14,5,2.0,53],[3,4,1,1,2219,511,99,31,7,6.0,117],[3,4,1,2,1481,404,27,7,1,0.2,23],[3,4,2,0,7057,37,37,10,3,1.25,26],[3,4,2,1,2084,681,104,26,2,2.8,84],[3,4,2,2,1803,365,31,9,0,0.4,31],[3,4,3,0,2922,-437,53,15,6,3.0,53],[3,4,3,1,3878,879,177,44,2,3.2,168],[3,4,3,2,8809,2208,74,19,1,2.4,67],[3,5,0,0,5341,109,47,13,10,4.42,44],[3,5,0,1,4776,650,133,38,14,12.4,149],[3,5,0,2,2850,450,28,9,0,1.0,26],[3,5,1,0,4833,11,46,13,4,2.0,45],[3,5,1,1,4279,1006,144,38,5,5.6,178],[3,5,1,2,6049,2085,72,14,2,2.2,63],[3,5,2,0,2302,193,34,12,3,2.2,63],[3,5,2,1,2498,425,98,24,2,4.0,107],[3,5,2,2,4134,515,28,9,2,1.2,54],[3,5,3,0,6533,592,49,13,2,1.2,42],[3,5,3,1,5359,1298,191,49,5,4.1,181],[3,5,3,2,4027,889,61,13,1,1.8,43],[3,6,0,0,2302,-323,35,8,5,2.1,37],[3,6,0,1,4153,775,144,36,7,8.0,167],[3,6,0,2,2418,577,29,9,0,1.0,27],[3,6,1,0,2822,129,57,17,6,3.0,62],[3,6,1,1,3227,832,162,45,4,6.1,193],[3,6,1,2,6273,158,79,18,5,2.8,75],[3,6,2,0,2003,295,28,10,1,1.0,43],[3,6,2,1,652,130,33,10,0,0.6,39],[3,6,2,2,647,153,16,5,1,0.6,23],[3,6,3,0,4687,224,63,17,3,1.65,80],[3,6,3,1,2210,827,120,34,2,3.0,138],[3,6,3,2,13871,3178,74,17,0,1.8,54],[3,7,0,0,461,-79,15,5,4,1.8,26],[3,7,0,1,2345,434,161,33,9,8.4,139],[3,7,0,2,3447,177,28,8,2,1.2,28],[3,7,1,0,8848,-544,40,11,4,1.6,45],[3,7,1,1,9556,2150,144,31,2,3.9,123],[3,7,1,2,2354,577,25,5,0,0.2,18],[3,7,2,0,1486,304,17,6,0,0.6,23],[3,7,2,1,3298,-736,84,20,3,4.4,70],[3,7,2,2,5587,613,32,8,0,1.0,38],[3,7,3,0,4647,642,55,17,0,1.8,63],[3,7,3,1,14860,4220,224,59,0,4.6,235],[3,7,3,2,6231,1284,59,15,0,1.8,72],[3,8,0,0,5034,-553,61,13,8,3.2,40],[3,8,0,1,4572,-313,222,56,13,13.2,239],[3,8,0,2,7736,1997,81,21,2,2.2,88],[3,8,1,0,10994,1421,106,30,8,4.0,110],[3,8,1,1,8762,-377,294,83,18,15.1,297],[3,8,1,2,12661,1449,114,36,7,5.4,135],[3,8,2,0,1309,154,18,6,1,0.8,23],[3,8,2,1,7391,2022,173,48,6,5.2,193],[3,8,2,2,1500,308,38,10,1,0.8,29],[3,8,3,0,11691,528,117,34,8,4.95,105],[3,8,3,1,11171,3515,357,97,6,9.6,336],[3,8,3,2,5045,842,79,25,1,3.2,98],[3,9,0,0,3351,-722,58,14,11,4.52,40],[3,9,0,1,4628,694,142,41,11,11.8,164],[3,9,0,2,4143,625,40,12,4,2.0,51],[3,9,1,0,5789,167,71,18,5,2.1,55],[3,9,1,1,3577,711,171,48,5,5.7,197],[3,9,1,2,22940,6760,77,18,5,2.4,75],[3,9,2,0,7142,-1510,47,14,3,2.6,46],[3,9,2,1,3874,-864,131,33,7,6.7,121],[3,9,2,2,1121,130,9,4,0,0.8,18],[3,9,3,0,5602,-462,76,25,10,4.1,99],[3,9,3,1,10958,3499,208,48,3,5.9,220],[3,9,3,2,4652,246,103,23,4,3.3,97],[3,10,0,0,5069,-518,66,23,15,6.24,93],[3,10,0,1,6017,-1840,284,69,18,16.6,243],[3,10,0,2,4070,840,55,15,4,2.2,56],[3,10,1,0,10883,263,129,29,10,4.4,117],[3,10,1,1,12166,2938,277,69,9,9.8,277],[3,10,1,2,22584,6189,133,31,8,4.5,119],[3,10,2,0,6951,-119,54,15,4,2.6,60],[3,10,2,1,6310,940,209,51,11,10.3,206],[3,10,2,2,15457,-2446,77,18,2,2.9,69],[3,10,3,0,14155,780,115,32,8,3.15,118],[3,10,3,1,6979,1571,323,78,6,7.5,297],[3,10,3,2,7808,1092,118,29,3,3.7,92],[3,11,0,0,6505,318,63,21,14,6.92,65],[3,11,0,1,7871,-2822,252,66,12,13.8,281],[3,11,0,2,4507,1265,54,15,1,1.0,57],[3,11,1,0,6955,548,99,33,7,4.2,147],[3,11,1,1,8232,1604,310,79,10,12.5,345],[3,11,1,2,4897,1074,75,21,4,2.8,86],[3,11,2,0,5585,279,61,16,3,1.65,63],[3,11,2,1,5109,851,129,36,4,4.0,158],[3,11,2,2,4516,1197,49,16,3,1.6,71],[3,11,3,0,12362,2,171,36,8,5.55,153],[3,11,3,1,9225,2142,370,100,7,10.3,362],[3,11,3,2,8065,2026,90,23,3,3.4,79]],"sg":[[0,0,0,0,20123,-1060,222,57,42,20.22],[0,0,0,1,5674,-457,67,19,16,7.22],[0,0,0,2,7112,411,70,18,11,4.22],[0,0,1,0,26928,-684,669,173,55,47.5],[0,0,1,1,4028,137,238,75,20,20.3],[0,0,1,2,6046,1170,184,51,10,11.7],[0,0,2,0,20266,325,148,38,9,6.8],[0,0,2,1,10200,-301,83,21,4,3.6],[0,0,2,2,3461,998,45,14,1,1.9],[0,1,0,0,26679,615,229,63,22,9.7],[0,1,0,1,16710,-1417,150,37,15,7.4],[0,1,0,2,3844,302,71,17,5,2.8],[0,1,1,0,16112,3085,632,172,27,29.0],[0,1,1,1,15949,2566,436,100,16,13.8],[0,1,1,2,3908,1075,168,42,4,5.3],[0,1,2,0,33712,7721,188,56,18,9.8],[0,1,2,1,4981,26,81,19,5,3.5],[0,1,2,2,6786,3087,31,11,0,0.4],[0,2,0,0,12071,941,141,34,5,3.85],[0,2,0,1,8144,1327,94,22,1,2.2],[0,2,0,2,6753,1733,38,9,0,0.4],[0,2,1,0,8323,1756,341,90,15,15.2],[0,2,1,1,14875,3376,349,95,11,10.4],[0,2,1,2,2761,139,110,31,3,4.4],[0,2,2,0,11916,503,112,29,3,2.8],[0,2,2,1,11666,2999,82,24,0,1.2],[0,2,2,2,27336,-895,69,15,2,1.6],[0,3,0,0,27187,1140,270,77,16,10.75],[0,3,0,1,14572,908,176,45,9,5.85],[0,3,0,2,8323,1014,95,23,2,2.05],[0,3,1,0,33064,5438,775,207,13,19.6],[0,3,1,1,14086,2939,436,118,5,10.5],[0,3,1,2,5696,1597,231,63,1,2.6],[0,3,2,0,29715,4540,326,74,8,10.3],[0,3,2,1,7549,1410,139,36,2,4.2],[0,3,2,2,7689,1079,85,18,1,2.4],[1,0,0,0,22306,241,233,57,38,15.64],[1,0,0,1,6225,76,89,26,17,8.16],[1,0,0,2,7061,-548,89,19,11,4.14],[1,0,1,0,11057,-1902,525,137,48,41.0],[1,0,1,1,5713,1124,323,86,21,20.7],[1,0,1,2,8692,2558,193,48,13,11.2],[1,0,2,0,16300,3424,183,53,4,7.0],[1,0,2,1,17142,4791,111,31,0,4.4],[1,0,2,2,8379,1953,69,19,1,2.3],[1,1,0,0,27379,-1207,231,57,16,9.7],[1,1,0,1,16918,501,157,42,15,6.7],[1,1,0,2,9520,658,87,27,5,3.2],[1,1,1,0,24801,6725,704,186,25,24.7],[1,1,1,1,10637,2698,432,112,15,14.8],[1,1,1,2,7217,1617,316,84,11,10.5],[1,1,2,0,32853,4523,233,70,15,9.4],[1,1,2,1,17162,2816,142,42,11,5.4],[1,1,2,2,9844,2759,80,24,5,2.4],[1,2,0,0,16647,-641,146,37,7,4.15],[1,2,0,1,6051,671,128,30,3,4.6],[1,2,0,2,1406,179,18,6,0,0.2],[1,2,1,0,21488,3035,424,114,21,18.3],[1,2,1,1,7980,240,311,76,16,16.7],[1,2,1,2,1785,335,75,23,5,3.9],[1,2,2,0,11071,3331,156,35,6,3.3],[1,2,2,1,4076,986,57,15,1,1.8],[1,2,2,2,856,183,29,4,0,0.4],[1,3,0,0,28078,285,333,87,23,12.95],[1,3,0,1,16767,1718,159,41,7,4.45],[1,3,0,2,12160,1081,105,23,4,2.4],[1,3,1,0,22390,4934,824,219,11,21.6],[1,3,1,1,10571,2502,389,101,8,11.1],[1,3,1,2,4902,1232,199,55,2,4.4],[1,3,2,0,32166,5712,280,73,8,9.6],[1,3,2,1,9515,2565,115,34,4,5.1],[1,3,2,2,3416,461,34,9,0,0.8],[2,0,0,0,19374,-1795,235,63,39,19.18],[2,0,0,1,26246,2184,241,51,29,13.24],[2,0,0,2,5153,-643,80,22,15,7.8],[2,0,1,0,26691,3784,613,174,42,42.9],[2,0,1,1,9826,633,443,111,22,25.0],[2,0,1,2,9276,1974,282,66,12,12.2],[2,0,2,0,20642,3251,245,62,7,7.5],[2,0,2,1,24642,9624,152,35,4,4.0],[2,0,2,2,5579,885,68,19,3,2.1],[2,1,0,0,29489,1391,341,91,29,13.9],[2,1,0,1,12761,-11,166,52,16,7.2],[2,1,0,2,4137,33,85,18,5,3.2],[2,1,1,0,29221,4955,885,250,26,29.9],[2,1,1,1,17955,3752,568,146,22,19.9],[2,1,1,2,14625,2791,336,82,11,15.2],[2,1,2,0,35208,-239,221,61,15,9.1],[2,1,2,1,22580,4108,138,38,10,6.2],[2,1,2,2,14710,3360,99,28,12,4.8],[2,2,0,0,18858,2971,193,47,6,4.25],[2,2,0,1,7679,-131,96,23,9,4.3],[2,2,0,2,1385,307,60,15,0,0.6],[2,2,1,0,11247,1921,505,131,19,21.4],[2,2,1,1,8817,1246,279,67,18,14.1],[2,2,1,2,8603,2158,211,56,11,8.9],[2,2,2,0,23000,5783,143,42,4,4.5],[2,2,2,1,10199,2982,82,19,1,2.5],[2,2,2,2,3824,466,45,13,2,2.1],[2,3,0,0,32640,2038,373,91,21,11.1],[2,3,0,1,30575,1127,229,60,15,10.25],[2,3,0,2,10604,-512,94,29,5,4.4],[2,3,1,0,19111,5689,939,253,13,21.5],[2,3,1,1,17634,3105,531,142,9,16.1],[2,3,1,2,10935,3051,354,88,9,11.1],[2,3,2,0,31384,6021,221,63,7,8.7],[2,3,2,1,18193,2374,181,49,6,6.3],[2,3,2,2,16404,1158,103,30,3,4.9],[3,0,0,0,24426,-1380,262,78,58,24.92],[3,0,0,1,13940,518,145,41,21,9.18],[3,0,0,2,6156,-420,94,30,20,9.12],[3,0,1,0,28436,1385,970,255,69,64.6],[3,0,1,1,21572,-1795,601,145,41,41.3],[3,0,1,2,8763,496,368,101,22,21.0],[3,0,2,0,15484,2976,214,65,10,8.2],[3,0,2,1,12788,2169,111,32,3,4.3],[3,0,2,2,15533,3602,115,31,3,3.8],[3,1,0,0,30665,1239,313,92,27,14.6],[3,1,0,1,17820,1269,250,67,14,7.8],[3,1,0,2,12369,-328,134,38,15,6.4],[3,1,1,0,31121,4457,1024,280,41,43.2],[3,1,1,1,21934,4441,599,162,24,25.8],[3,1,1,2,12036,2851,362,96,11,12.6],[3,1,2,0,33667,7925,346,91,22,13.6],[3,1,2,1,25003,2874,239,60,15,8.1],[3,1,2,2,28468,8503,144,35,8,4.0],[3,2,0,0,23224,1346,215,62,10,7.85],[3,2,0,1,7771,-914,97,26,9,4.25],[3,2,0,2,7310,-1017,65,21,8,3.7],[3,2,1,0,18447,2479,629,170,25,27.5],[3,2,1,1,14258,3280,342,86,14,15.2],[3,2,1,2,7067,21,224,56,12,10.6],[3,2,2,0,19289,3490,173,47,7,6.0],[3,2,2,1,20369,-847,99,27,4,3.2],[3,2,2,2,5169,1010,71,23,1,2.2],[3,3,0,0,31903,867,429,120,28,13.95],[3,3,0,1,21166,215,251,64,15,9.65],[3,3,0,2,18637,1622,182,47,10,5.1],[3,3,1,0,35517,9273,1299,316,20,28.5],[3,3,1,1,34842,9981,741,198,6,16.6],[3,3,1,2,12105,2867,517,137,11,13.5],[3,3,2,0,39726,11512,408,92,3,11.2],[3,3,2,1,30384,5592,283,72,7,9.3],[3,3,2,2,25849,1879,160,49,6,7.4]],"sc":[[0,0,0,4439,891,139,34,6,4.8],[0,0,1,3659,-509,82,23,13,10.7],[0,0,2,822,188,106,28,0,3.2],[0,0,3,15871,-1376,300,79,54,43.2],[0,0,4,1834,-134,23,7,5,1.56],[0,0,5,20754,699,136,32,22,7.2],[0,0,6,3270,1035,9,3,0,0.4],[0,0,7,1599,571,63,17,0,2.4],[0,0,8,122,16,46,13,3,2.0],[0,0,9,2536,-247,147,40,30,18.0],[0,0,10,1048,482,57,16,0,2.0],[0,0,11,16292,-2385,30,7,6,2.7],[0,0,12,2347,896,232,64,0,9.0],[0,0,13,9926,1481,98,29,2,4.4],[0,0,14,11093,344,186,54,14,6.2],[0,0,15,440,10,19,5,1,0.8],[0,0,16,7785,-1424,53,15,12,4.9],[0,1,0,6054,1888,103,31,4,3.0],[0,1,1,5779,1412,101,31,0,2.2],[0,1,2,1290,333,165,45,0,3.6],[0,1,3,6347,1161,334,88,33,30.5],[0,1,4,10863,-426,60,13,9,3.2],[0,1,5,22008,2719,144,32,10,4.5],[0,1,6,4100,651,12,4,0,1.4],[0,1,7,1348,525,71,16,0,1.8],[0,1,8,97,32,41,6,0,0.8],[0,1,9,3757,744,182,52,3,4.6],[0,1,10,516,225,99,21,0,1.2],[0,1,11,14636,4866,23,8,3,2.1],[0,1,12,3917,1749,255,64,0,4.4],[0,1,13,20689,3429,162,43,16,7.2],[0,1,14,16207,1312,143,34,12,3.0],[0,1,15,468,-23,27,9,2,0.6],[0,1,16,10604,-3538,64,20,20,7.6],[0,2,0,5595,1686,110,28,1,1.8],[0,2,1,2120,490,56,13,0,1.8],[0,2,2,566,134,109,30,0,2.8],[0,2,3,8307,2420,161,44,20,14.0],[0,2,4,794,165,13,2,1,0.2],[0,2,5,13072,2305,102,19,1,1.6],[0,2,6,480,90,2,1,0,0.2],[0,2,7,252,107,30,9,0,0.6],[0,2,8,166,51,46,11,0,1.4],[0,2,9,3161,423,108,33,1,3.4],[0,2,10,401,170,64,15,0,1.4],[0,2,11,27595,-3254,18,5,4,2.0],[0,2,12,3185,1339,211,58,0,5.2],[0,2,13,17249,4086,133,34,0,1.6],[0,2,14,6715,462,103,29,7,2.2],[0,2,15,4247,99,20,7,2,0.6],[0,2,16,9941,1108,50,11,3,1.25],[0,3,0,8926,1938,228,55,5,2.0],[0,3,1,3755,1067,75,26,0,0.6],[0,3,2,3380,752,233,61,0,2.4],[0,3,3,12963,2535,294,79,11,21.3],[0,3,4,6545,48,57,15,5,2.65],[0,3,5,21407,1232,158,46,10,9.2],[0,3,6,3000,1137,6,2,0,0.2],[0,3,7,658,293,42,12,0,0.8],[0,3,8,277,79,68,20,2,1.0],[0,3,9,4372,1052,223,59,2,1.6],[0,3,10,876,410,106,24,0,0.4],[0,3,11,3500,1142,25,6,1,1.7],[0,3,12,5386,2387,319,87,0,3.8],[0,3,13,29527,2812,291,65,5,13.0],[0,3,14,16313,2048,241,60,4,1.6],[0,3,15,9238,404,64,19,2,0.8],[0,3,16,17758,730,103,25,10,5.2],[1,0,0,7795,1531,148,38,4,5.6],[1,0,1,4975,-2195,106,26,15,12.7],[1,0,2,1132,248,116,33,0,3.0],[1,0,3,5891,1370,288,75,50,40.0],[1,0,4,8298,-885,58,15,11,3.44],[1,0,5,17909,1677,145,34,20,6.0],[1,0,6,12810,5160,26,9,0,0.8],[1,0,7,871,347,50,12,0,1.4],[1,0,8,89,25,40,9,0,1.2],[1,0,9,2529,-758,157,39,26,15.6],[1,0,10,305,127,49,15,0,1.6],[1,0,11,1852,170,11,5,1,1.5],[1,0,12,3544,1399,224,56,0,6.4],[1,0,13,19364,3307,178,51,0,5.8],[1,0,14,8331,437,131,36,13,5.2],[1,0,15,324,22,37,9,4,1.4],[1,0,16,6857,-265,51,14,9,2.9],[1,1,0,17911,4688,170,53,8,4.4],[1,1,1,6691,1851,98,26,0,1.6],[1,1,2,1707,400,187,54,0,3.8],[1,1,3,14207,4743,370,93,36,31.2],[1,1,4,19653,-987,81,20,7,4.6],[1,1,5,20009,2479,156,39,9,5.0],[1,1,6,4960,1655,13,4,0,0.8],[1,1,7,877,364,71,21,0,1.4],[1,1,8,192,50,67,17,3,1.6],[1,1,9,5270,737,171,52,6,4.4],[1,1,10,516,213,75,20,0,1.6],[1,1,11,14427,455,47,10,4,2.8],[1,1,12,3968,1809,339,86,0,4.2],[1,1,13,22561,3300,225,69,19,9.2],[1,1,14,13309,1733,219,57,9,3.6],[1,1,15,1188,-123,26,8,3,1.0],[1,1,16,8885,-2276,67,15,14,5.6],[1,2,0,4142,828,128,24,5,2.4],[1,2,1,3850,963,47,15,0,0.8],[1,2,2,1362,293,124,32,0,3.4],[1,2,3,13467,457,245,62,35,24.5],[1,2,4,1239,108,21,5,1,0.6],[1,2,5,10117,1100,78,19,4,2.0],[1,2,6,900,315,3,1,0,0.0],[1,2,7,1409,622,70,19,0,1.0],[1,2,8,125,46,26,4,0,0.6],[1,2,9,5378,1172,164,41,1,4.6],[1,2,10,1118,534,48,16,0,2.0],[1,2,11,3113,1415,10,2,1,0.5],[1,2,12,2303,949,146,36,0,3.2],[1,2,13,7848,1942,101,27,1,2.6],[1,2,14,7487,-268,93,27,7,3.0],[1,2,15,130,15,11,2,0,0.4],[1,2,16,7371,-2171,29,8,4,1.75],[1,3,0,10676,3150,189,51,7,2.2],[1,3,1,7725,1893,114,27,0,1.8],[1,3,2,2035,543,181,48,0,2.6],[1,3,3,3888,1027,312,88,15,25.1],[1,3,4,9354,-990,82,21,11,5.3],[1,3,5,23700,972,149,41,11,8.2],[1,3,6,7510,2800,21,6,0,1.0],[1,3,7,1355,627,46,15,0,0.6],[1,3,8,140,51,43,14,0,0.4],[1,3,9,7913,1900,278,68,2,2.8],[1,3,10,1018,449,91,26,0,0.8],[1,3,11,8372,938,26,7,1,1.9],[1,3,12,5472,2414,378,94,0,3.6],[1,3,13,18540,1850,193,52,4,10.4],[1,3,14,15920,1604,212,51,6,1.8],[1,3,15,309,62,35,12,0,0.4],[1,3,16,16038,1203,88,21,10,3.5],[2,0,0,10802,1888,205,50,13,6.8],[2,0,1,6015,379,100,28,12,10.1],[2,0,2,1520,261,171,46,0,5.4],[2,0,3,14056,2919,308,80,49,39.2],[2,0,4,8385,-468,58,12,7,2.52],[2,0,5,23350,1504,166,42,25,8.4],[2,0,6,17500,8400,5,1,0,0.0],[2,0,7,971,372,41,13,0,2.0],[2,0,8,247,83,74,15,0,2.2],[2,0,9,5116,-1582,258,65,43,25.8],[2,0,10,511,205,89,22,0,2.6],[2,0,11,2659,57,9,3,1,1.0],[2,0,12,5366,2205,354,92,0,11.8],[2,0,13,19902,3415,246,62,0,5.8],[2,0,14,12812,779,178,47,12,5.6],[2,0,15,4295,-812,23,8,3,1.2],[2,0,16,13923,293,74,17,8,3.5],[2,1,0,6231,1260,148,46,4,3.6],[2,1,1,9427,2303,119,35,0,3.0],[2,1,2,1883,477,215,58,0,3.4],[2,1,3,18956,2803,467,127,40,40.6],[2,1,4,5964,-198,59,19,9,4.1],[2,1,5,23010,1783,175,44,17,7.3],[2,1,6,19760,5144,29,7,0,1.8],[2,1,7,1305,557,61,17,0,1.4],[2,1,8,344,112,123,23,2,2.2],[2,1,9,9587,2135,298,76,3,4.8],[2,1,10,779,336,112,29,0,2.2],[2,1,11,25216,-1342,51,10,5,3.5],[2,1,12,4926,2135,322,91,0,6.2],[2,1,13,21290,2168,230,64,28,11.2],[2,1,14,22096,2804,293,77,15,4.8],[2,1,15,2086,-27,77,21,2,1.2],[2,1,16,7825,-2307,60,22,21,8.1],[2,2,0,9380,2544,124,34,3,2.8],[2,2,1,5607,1159,53,16,0,2.0],[2,2,2,1438,353,132,34,0,2.8],[2,2,3,4112,618,273,69,40,28.0],[2,2,4,3709,553,32,8,1,0.6],[2,2,5,6331,1276,52,17,3,1.4],[2,2,6,2560,872,12,2,0,0.2],[2,2,7,896,400,53,12,0,0.6],[2,2,8,105,35,24,6,0,0.0],[2,2,9,5383,1278,186,45,2,3.4],[2,2,10,288,133,44,15,0,1.4],[2,2,11,13239,4308,21,6,3,1.5],[2,2,12,3923,1724,234,59,0,5.6],[2,2,13,11844,1508,113,32,1,4.6],[2,2,14,10840,1088,141,32,5,2.6],[2,2,15,1456,-185,41,11,3,1.4],[2,2,16,12498,39,79,15,9,3.75],[2,3,0,15482,3972,205,56,3,1.6],[2,3,1,5001,1461,124,35,0,1.2],[2,3,2,1120,323,160,45,0,1.0],[2,3,3,12559,3876,555,139,25,40.3],[2,3,4,8217,326,48,15,4,3.05],[2,3,5,31227,1200,221,62,21,12.4],[2,3,6,9780,3327,23,6,0,0.8],[2,3,7,1559,738,67,20,0,0.2],[2,3,8,264,63,67,15,0,0.2],[2,3,9,7789,2104,294,71,1,2.6],[2,3,10,1249,519,118,31,0,0.6],[2,3,11,14794,-116,48,13,3,4.1],[2,3,12,6447,3007,462,124,0,2.8],[2,3,13,25925,2369,229,67,10,13.4],[2,3,14,13041,1533,196,54,4,1.8],[2,3,15,6440,325,75,20,2,0.6],[2,3,16,26587,-976,133,32,15,7.7],[3,0,0,10920,2941,224,61,11,5.6],[3,0,1,8933,-313,182,46,27,21.7],[3,0,2,2291,498,285,69,0,10.0],[3,0,3,21105,-3957,577,132,80,64.0],[3,0,4,5640,-511,53,16,13,4.12],[3,0,5,23218,2712,168,46,27,8.1],[3,0,6,3680,1014,9,3,0,0.6],[3,0,7,1197,488,52,17,0,1.8],[3,0,8,320,112,67,18,0,2.0],[3,0,9,5074,-1320,196,61,39,23.4],[3,0,10,587,260,89,23,0,2.4],[3,0,11,5995,672,16,6,1,1.7],[3,0,12,6235,2472,415,109,0,14.2],[3,0,13,23211,4120,191,58,4,8.4],[3,0,14,13694,409,229,73,22,9.0],[3,0,15,4408,118,43,14,3,1.8],[3,0,16,10589,-2163,84,26,20,7.6],[3,1,0,14837,3359,303,76,8,6.6],[3,1,1,12291,2826,156,34,0,2.4],[3,1,2,2606,690,282,71,0,5.0],[3,1,3,13989,2561,481,132,62,53.2],[3,1,4,7338,443,52,18,8,3.5],[3,1,5,31233,2377,201,53,22,8.5],[3,1,6,24400,9573,17,5,0,1.0],[3,1,7,847,367,64,20,0,1.4],[3,1,8,187,69,67,15,0,1.0],[3,1,9,10457,2265,364,103,3,8.2],[3,1,10,791,355,134,37,0,2.2],[3,1,11,11827,2950,44,9,3,2.1],[3,1,12,7362,3322,484,137,0,9.6],[3,1,13,36075,3418,365,96,34,16.0],[3,1,14,20000,2541,252,74,11,5.8],[3,1,15,7018,-982,65,18,3,1.0],[3,1,16,11826,-2905,80,23,23,8.6],[3,2,0,8160,1947,142,42,5,4.0],[3,2,1,7948,1512,137,37,0,4.4],[3,2,2,1289,279,182,46,0,5.4],[3,2,3,11143,406,302,71,37,25.9],[3,2,4,5157,514,52,13,5,1.4],[3,2,5,15656,1931,99,33,8,3.6],[3,2,6,5360,2382,9,3,0,0.2],[3,2,7,789,336,53,14,0,1.8],[3,2,8,107,42,30,8,0,0.4],[3,2,9,3386,569,157,46,3,6.2],[3,2,10,546,204,60,19,0,2.2],[3,2,11,9945,-3908,13,5,4,2.0],[3,2,12,4740,1935,260,68,0,8.6],[3,2,13,21363,3232,179,47,3,5.2],[3,2,14,10725,992,151,40,12,4.0],[3,2,15,2485,73,20,9,2,0.6],[3,2,16,14106,-3599,69,17,11,4.6],[3,3,0,26030,7425,410,96,4,3.6],[3,3,1,13754,3840,179,48,0,0.6],[3,3,2,2677,756,352,96,0,1.8],[3,3,3,26550,8660,707,165,26,46.0],[3,3,4,11888,-1031,119,29,12,7.3],[3,3,5,25447,623,206,58,25,11.6],[3,3,6,29460,12063,38,11,0,1.6],[3,3,7,546,251,72,20,0,1.2],[3,3,8,243,82,85,23,2,0.8],[3,3,9,9998,2585,380,106,2,3.0],[3,3,10,1937,925,165,35,0,0.4],[3,3,11,15778,-2584,48,13,3,4.1],[3,3,12,9358,4311,543,145,0,4.0],[3,3,13,24692,2080,355,93,9,18.6],[3,3,14,25258,3461,390,101,8,3.0],[3,3,15,2139,-165,64,18,1,0.8],[3,3,16,24372,526,157,38,14,6.8]],"st":[[0,0,0,3591,554,30,4,0],[0,0,1,475,104,17,5,0],[0,0,2,2074,594,13,4,0],[0,1,0,1384,-451,34,10,6],[0,1,1,3672,-870,121,28,11],[0,1,2,3239,417,46,10,4],[0,2,0,2382,567,32,6,0],[0,2,1,1999,931,32,8,0],[0,2,2,1922,534,18,3,0],[0,3,0,32963,1883,352,97,16],[0,3,1,30136,6265,876,242,0],[0,3,2,28204,4490,309,76,2],[0,4,0,1722,-110,26,7,3],[0,4,1,1448,87,60,17,4],[0,4,2,3332,461,28,5,0],[0,5,0,1231,301,8,3,1],[0,5,1,370,118,37,10,0],[0,5,2,1193,327,9,2,0],[0,6,0,1171,258,15,4,0],[0,6,1,3379,992,51,13,0],[0,6,2,236,89,8,3,0],[0,8,0,4040,226,68,20,2],[0,8,1,2912,-477,182,53,18],[0,8,2,27296,-1161,58,13,3],[0,9,0,236,80,10,3,0],[0,9,1,2268,792,72,18,0],[0,9,2,2036,619,39,8,0],[0,10,0,338,4,3,1,0],[0,10,1,127,58,9,3,0],[0,11,0,5480,-1720,84,23,23],[0,11,1,4546,-1345,248,67,33],[0,11,2,6177,1021,65,15,2],[0,12,0,668,39,12,2,0],[0,12,1,2204,806,55,13,0],[0,12,2,64,23,5,2,0],[0,13,0,1185,107,4,1,0],[0,13,1,6,3,3,1,0],[0,14,0,41,13,2,1,0],[0,14,1,690,157,5,2,0],[0,14,2,589,97,9,3,0],[0,15,0,2574,746,9,1,0],[0,15,1,3901,1056,86,24,0],[0,15,2,1806,507,12,5,0],[0,16,0,182,23,6,2,0],[0,16,1,923,101,27,8,0],[0,16,2,1430,482,19,5,0],[0,17,1,362,152,15,2,0],[0,17,2,255,105,9,1,0],[0,18,0,828,176,17,4,0],[0,18,1,814,283,29,8,0],[0,18,2,60,26,2,1,0],[0,19,0,4300,590,34,8,2],[0,19,1,5037,1334,63,15,0],[0,19,2,563,136,8,3,0],[0,20,0,1124,230,19,6,0],[0,20,1,4198,1228,139,40,0],[0,20,2,850,359,3,2,0],[0,21,0,2482,662,12,2,0],[0,21,1,13000,5448,84,19,0],[0,21,2,402,127,7,2,0],[0,22,0,86,22,1,1,0],[0,22,1,444,59,24,8,0],[0,22,2,1525,464,16,5,0],[0,23,0,394,68,4,2,0],[0,23,1,1074,307,30,9,0],[0,23,2,181,69,16,3,0],[0,24,1,101,29,11,3,0],[0,24,2,323,101,8,2,0],[0,25,1,84,29,8,4,0],[0,25,2,126,29,5,2,0],[0,26,0,860,-54,16,4,1],[0,26,1,142,60,17,4,0],[0,26,2,1559,244,12,3,0],[0,27,0,140,60,7,1,0],[0,27,1,365,48,22,4,0],[0,28,0,1567,407,22,5,0],[0,28,1,915,353,38,11,0],[0,28,2,1710,484,19,4,0],[0,29,1,289,121,8,2,0],[0,29,2,419,35,15,3,1],[0,30,0,21706,-290,158,37,12],[0,30,1,14560,3953,482,125,0],[0,30,2,28522,10086,106,32,0],[0,31,0,1400,-338,13,3,2],[0,31,1,1360,233,126,31,6],[0,31,2,5861,-1310,29,9,2],[0,33,0,5890,-1430,78,22,13],[0,33,1,2805,-6,235,57,21],[0,33,2,5440,-695,44,14,10],[0,34,0,1471,394,16,4,0],[0,34,1,583,205,17,6,0],[0,34,2,585,163,7,2,0],[0,35,0,1763,-22,6,2,1],[0,35,1,1945,-96,104,23,4],[0,35,2,1101,-17,40,7,3],[0,36,0,7375,-1255,90,26,13],[0,36,1,7060,-641,248,64,26],[0,36,2,5811,-466,91,25,13],[0,37,0,3024,683,21,7,1],[0,37,1,304,138,16,5,0],[0,37,2,1688,743,4,1,0],[0,38,0,944,131,11,2,0],[0,38,1,634,149,25,6,0],[0,38,2,693,186,8,2,0],[0,39,0,142,40,2,1,0],[0,39,1,17,8,5,2,0],[0,39,2,3,1,3,1,0],[0,40,0,1975,3,17,6,2],[0,40,1,1077,47,60,16,5],[0,41,0,16688,-1667,186,49,46],[0,41,1,9456,-6395,463,128,52],[0,41,2,24482,-1073,150,40,12],[0,42,0,73,22,6,1,0],[0,42,1,2276,724,51,14,0],[0,42,2,595,76,24,3,0],[0,44,0,9560,1986,76,17,0],[0,44,1,9965,2276,149,39,0],[0,44,2,6277,1692,51,14,0],[0,45,0,10979,1789,98,23,0],[0,45,1,12711,3596,185,52,0],[0,45,2,6182,1222,68,19,1],[0,47,0,3236,728,18,3,0],[0,47,1,1143,173,34,8,0],[0,47,2,469,206,6,1,0],[1,0,0,2239,555,19,4,0],[1,0,1,693,330,34,7,0],[1,0,2,960,315,6,2,0],[1,1,0,3873,-31,57,14,3],[1,1,1,2855,18,157,38,13],[1,1,2,2883,250,33,11,4],[1,2,0,302,45,2,1,0],[1,2,1,112,55,4,2,0],[1,2,2,30,3,1,1,0],[1,3,0,32500,1922,360,95,20],[1,3,1,24858,6604,879,231,0],[1,3,2,31086,5846,259,71,2],[1,4,0,2003,-1426,55,10,6],[1,4,1,1378,135,81,22,5],[1,4,2,1259,149,31,8,4],[1,5,0,22,9,6,1,0],[1,5,1,1162,393,32,9,0],[1,5,2,100,25,1,1,0],[1,6,0,2420,471,28,6,1],[1,6,1,1223,422,70,18,0],[1,6,2,2548,716,22,9,0],[1,7,0,1268,317,3,1,0],[1,7,1,23,9,3,1,0],[1,7,2,1380,649,8,1,0],[1,8,0,5524,-657,65,18,7],[1,8,1,7119,-1487,181,50,20],[1,8,2,2534,385,68,17,6],[1,9,0,1422,410,21,5,0],[1,9,1,8513,4054,99,29,0],[1,9,2,1403,300,30,6,0],[1,10,0,1052,253,6,2,0],[1,10,1,3,1,1,1,0],[1,10,2,445,32,6,2,0],[1,11,0,6142,-1908,114,25,25],[1,11,1,2593,-1221,183,48,22],[1,11,2,9842,2119,82,21,1],[1,12,0,1612,414,10,3,0],[1,12,1,2045,671,105,24,0],[1,12,2,2983,905,28,9,0],[1,13,0,1408,394,10,1,0],[1,13,1,41,20,9,2,0],[1,13,2,264,77,4,1,0],[1,14,1,170,76,10,5,0],[1,15,0,1123,269,28,8,0],[1,15,1,1939,827,89,21,0],[1,15,2,4611,1825,43,7,0],[1,16,0,633,188,9,3,0],[1,16,1,125,48,14,3,0],[1,16,2,160,52,12,2,0],[1,17,1,38,17,4,2,0],[1,17,2,68,15,2,1,0],[1,18,0,876,205,6,3,0],[1,18,1,4607,1806,112,23,0],[1,18,2,2360,703,12,4,0],[1,19,0,2198,406,31,12,0],[1,19,1,3056,1161,120,30,0],[1,19,2,1371,388,16,4,0],[1,20,0,5067,931,56,14,0],[1,20,1,9061,3520,149,41,0],[1,20,2,2715,715,47,14,0],[1,21,0,2936,853,25,6,0],[1,21,1,1860,488,33,12,0],[1,21,2,928,381,4,2,0],[1,22,0,6,2,2,1,0],[1,22,1,56,16,2,1,0],[1,22,2,240,105,6,1,0],[1,23,0,1247,253,12,3,0],[1,23,1,238,103,25,7,0],[1,23,2,5500,2537,8,2,0],[1,24,0,64,22,7,1,0],[1,24,1,532,173,7,3,0],[1,24,2,340,42,5,1,0],[1,25,0,28,11,2,1,0],[1,25,1,146,69,12,4,0],[1,25,2,420,124,5,2,0],[1,26,0,223,70,6,2,0],[1,26,1,1726,398,43,10,0],[1,27,0,1053,-105,4,1,1],[1,27,1,1042,489,30,7,0],[1,27,2,2250,517,9,1,0],[1,28,0,17,7,6,2,0],[1,28,1,3829,1204,57,13,0],[1,28,2,259,105,7,3,0],[1,29,0,1114,120,7,2,0],[1,29,1,79,29,12,4,0],[1,30,0,26050,1509,204,55,9],[1,30,1,19384,6135,551,147,0],[1,30,2,34887,11633,211,60,0],[1,31,0,5337,-1711,46,12,1],[1,31,1,2402,349,125,29,9],[1,31,2,819,114,19,6,0],[1,33,0,4683,-1235,67,17,12],[1,33,1,2116,-255,156,41,15],[1,33,2,9311,-4011,79,25,16],[1,34,0,1324,384,5,1,0],[1,34,1,662,62,10,3,0],[1,34,2,822,214,6,1,0],[1,35,0,646,-304,10,4,3],[1,35,1,1625,21,63,15,3],[1,35,2,2015,171,32,8,2],[1,36,0,9505,-2811,104,24,12],[1,36,1,6116,-358,312,89,36],[1,36,2,4890,-731,81,24,15],[1,37,0,605,-13,8,2,1],[1,37,1,60,18,5,2,0],[1,37,2,435,89,7,3,0],[1,38,0,1690,423,4,1,0],[1,38,1,1714,232,39,10,0],[1,38,2,744,209,8,2,0],[1,40,0,3118,188,47,10,2],[1,40,1,4703,-2158,106,28,13],[1,40,2,545,46,14,3,1],[1,41,0,12339,-2204,144,41,41],[1,41,1,7855,-2310,469,118,60],[1,41,2,14262,1998,154,44,4],[1,42,0,3431,522,18,4,0],[1,42,1,546,146,25,7,0],[1,42,2,17,2,3,1,0],[1,43,0,5120,1192,8,2,0],[1,44,0,2711,497,49,10,0],[1,44,1,3876,1345,117,33,0],[1,44,2,3957,1144,35,7,0],[1,45,0,12099,1938,71,17,2],[1,45,1,4263,1143,144,44,0],[1,45,2,7053,2247,60,14,0],[1,47,0,3488,641,33,7,0],[1,47,1,790,303,36,7,0],[1,47,2,4085,1099,25,7,0],[2,0,0,351,84,1,1,0],[2,0,1,1721,415,57,13,0],[2,0,2,5579,2340,22,5,0],[2,1,0,3766,-1154,43,11,5],[2,1,1,931,-89,85,23,9],[2,1,2,1545,-242,28,9,2],[2,2,0,504,170,9,2,0],[2,2,1,730,345,48,13,0],[2,2,2,990,400,16,5,0],[2,3,0,49927,2868,460,112,22],[2,3,1,31945,8238,1191,322,0],[2,3,2,49680,8899,348,92,6],[2,4,0,6743,-282,60,19,4],[2,4,1,2134,-252,80,24,15],[2,4,2,1789,-855,32,9,3],[2,5,0,2151,424,13,4,1],[2,5,1,1021,180,60,15,0],[2,5,2,827,256,11,3,0],[2,6,0,292,74,10,4,0],[2,6,1,1683,680,61,15,0],[2,6,2,745,223,19,5,0],[2,7,0,41,17,3,1,0],[2,7,1,76,33,15,4,0],[2,8,0,3057,-485,62,16,6],[2,8,1,4003,-259,218,53,21],[2,8,2,6543,273,63,17,3],[2,9,0,2961,722,46,14,0],[2,9,1,8557,2160,120,30,0],[2,9,2,2539,664,33,9,0],[2,10,0,1128,260,3,1,0],[2,10,1,55,21,10,3,0],[2,11,0,7887,-2506,117,32,30],[2,11,1,5025,-807,250,71,29],[2,11,2,8121,504,70,18,5],[2,12,0,4974,770,29,8,0],[2,12,1,2082,910,82,22,0],[2,12,2,18406,8705,23,5,0],[2,13,1,276,118,25,6,0],[2,13,2,683,190,6,2,0],[2,14,0,71,24,6,1,0],[2,14,1,361,129,13,4,0],[2,14,2,260,78,10,2,0],[2,15,0,3434,828,30,10,0],[2,15,1,969,192,38,11,0],[2,15,2,700,196,2,1,0],[2,16,1,191,73,17,4,0],[2,16,2,72,15,2,1,0],[2,17,0,109,34,2,1,0],[2,17,2,438,131,3,1,0],[2,18,0,2713,406,33,10,2],[2,18,1,1306,475,37,10,0],[2,18,2,691,171,16,5,0],[2,19,0,1539,214,24,8,1],[2,19,1,2228,780,52,14,0],[2,19,2,198,65,6,2,0],[2,20,0,8526,1542,47,12,0],[2,20,1,14857,6294,178,42,0],[2,20,2,4037,1156,50,17,0],[2,21,0,712,179,6,2,0],[2,21,1,655,203,15,4,0],[2,21,2,161,22,7,2,0],[2,22,0,3359,695,36,6,0],[2,22,1,1991,772,72,16,0],[2,22,2,66,9,3,1,0],[2,23,0,821,172,8,3,0],[2,23,1,2670,906,28,9,0],[2,23,2,730,288,8,2,0],[2,25,0,1900,500,17,2,0],[2,25,1,1001,312,48,11,0],[2,25,2,180,42,8,2,0],[2,26,0,1686,320,6,1,0],[2,26,1,4940,1774,28,7,0],[2,26,2,2455,199,12,2,0],[2,27,0,344,71,7,2,0],[2,27,1,28,8,3,1,0],[2,27,2,562,138,6,3,0],[2,28,0,1221,95,21,9,2],[2,28,1,5792,1803,111,33,0],[2,28,2,10970,3048,33,7,0],[2,29,1,64,25,11,4,0],[2,30,0,21992,1875,256,67,14],[2,30,1,29400,7911,789,212,0],[2,30,2,20453,6869,148,41,0],[2,31,0,3773,-632,65,13,5],[2,31,1,4171,-102,159,43,18],[2,31,2,7024,996,66,18,2],[2,33,0,7890,-964,109,27,14],[2,33,1,6594,-12,288,80,26],[2,33,2,10264,-6627,100,25,14],[2,34,0,2392,523,19,5,0],[2,34,1,2850,560,64,19,0],[2,34,2,2768,594,39,8,0],[2,35,0,2561,-637,29,9,5],[2,35,1,1222,258,88,20,7],[2,35,2,1669,-187,18,6,4],[2,36,0,7149,-1101,104,26,16],[2,36,1,7991,-1992,319,82,33],[2,36,2,17926,-1092,91,30,23],[2,37,0,945,268,10,2,0],[2,37,1,4111,1224,35,10,0],[2,37,2,8030,3668,18,3,0],[2,38,1,426,126,40,10,0],[2,38,2,76,18,2,1,0],[2,40,0,913,-253,26,7,4],[2,40,1,1637,62,86,26,9],[2,40,2,580,28,21,6,2],[2,41,0,15556,-3360,237,56,53],[2,41,1,13907,-3048,562,144,47],[2,41,2,12223,1169,201,48,9],[2,42,1,322,127,33,7,0],[2,42,2,1500,450,5,1,0],[2,43,1,1572,409,19,2,0],[2,43,2,1395,380,7,2,0],[2,44,0,9569,2017,74,16,0],[2,44,1,4269,1540,140,35,0],[2,44,2,12854,4294,40,10,0],[2,45,0,6405,1178,91,26,5],[2,45,1,6066,1742,298,73,0],[2,45,2,7343,1289,62,23,1],[2,47,0,7934,1901,70,15,0],[2,47,1,2108,816,73,19,0],[2,47,2,3295,1012,43,10,0],[2,48,0,1603,100,4,1,0],[3,0,0,152,39,4,2,0],[3,0,1,1320,408,41,11,0],[3,0,2,356,49,12,3,0],[3,1,0,4502,-1109,54,14,7],[3,1,1,2548,146,138,38,17],[3,1,2,4083,-312,66,18,4],[3,2,1,1724,635,51,13,0],[3,2,2,983,325,27,6,0],[3,3,0,40674,2490,524,140,32],[3,3,1,55413,16641,1620,403,0],[3,3,2,50301,10236,489,120,5],[3,4,0,2776,-865,59,15,5],[3,4,1,2939,-344,123,33,14],[3,4,2,4586,-3227,58,13,3],[3,5,0,1771,493,19,5,0],[3,5,1,2866,814,77,24,0],[3,5,2,671,173,8,5,0],[3,6,0,876,68,11,4,1],[3,6,1,1845,773,62,12,0],[3,6,2,11034,5212,10,3,0],[3,7,0,38,16,2,1,0],[3,7,1,40,19,6,1,0],[3,8,0,10366,-1339,104,31,13],[3,8,1,5484,548,239,73,21],[3,8,2,10595,1034,71,22,6],[3,9,0,3703,837,39,10,0],[3,9,1,7377,2795,143,38,0],[3,9,2,8080,2816,53,14,0],[3,10,0,77,18,6,2,0],[3,10,1,764,121,14,4,0],[3,10,2,392,60,6,2,0],[3,11,0,8765,-2943,133,43,43],[3,11,1,7743,-4981,414,99,38],[3,11,2,7843,1179,85,30,4],[3,12,0,4242,958,32,10,0],[3,12,1,9404,2814,147,38,0],[3,12,2,4870,1368,50,13,0],[3,13,0,49,19,10,2,0],[3,13,1,460,205,38,13,0],[3,13,2,207,52,3,1,0],[3,14,1,733,263,19,6,0],[3,15,0,4996,1367,39,11,0],[3,15,1,5085,1756,107,30,0],[3,15,2,5453,1629,40,10,0],[3,16,0,2149,474,21,6,0],[3,16,1,2184,272,21,5,0],[3,16,2,1169,466,8,3,0],[3,18,0,4732,1119,48,11,0],[3,18,1,3664,1239,94,22,0],[3,18,2,1056,422,14,4,0],[3,19,0,2881,-120,17,5,2],[3,19,1,1667,664,81,24,0],[3,19,2,3594,1167,39,10,0],[3,20,0,7604,1972,62,18,0],[3,20,1,9607,3963,146,36,0],[3,20,2,8623,2552,50,13,0],[3,21,0,1481,330,9,3,0],[3,21,1,3892,1641,109,29,0],[3,21,2,1355,489,20,6,0],[3,22,0,866,225,4,1,0],[3,22,1,1140,395,42,8,0],[3,22,2,991,408,13,4,0],[3,23,0,475,132,11,3,0],[3,23,1,8200,1481,80,18,0],[3,23,2,676,121,22,5,0],[3,24,1,1229,86,13,4,0],[3,24,2,3000,1380,5,1,0],[3,25,0,16,7,2,1,0],[3,25,1,1004,148,21,7,0],[3,25,2,2560,766,8,2,0],[3,26,0,1866,188,9,2,0],[3,26,1,149,47,10,3,0],[3,26,2,1123,70,9,1,0],[3,27,0,350,128,9,2,0],[3,27,1,335,105,25,4,0],[3,27,2,825,247,5,1,0],[3,28,0,3501,423,36,10,0],[3,28,1,4420,1310,77,26,0],[3,28,2,1562,533,27,7,0],[3,29,0,587,132,12,2,0],[3,29,1,952,394,60,14,0],[3,29,2,1279,302,26,6,0],[3,30,0,23624,2763,259,77,12],[3,30,1,26677,7995,763,200,0],[3,30,2,43622,13599,297,75,0],[3,31,0,4646,-804,50,14,6],[3,31,1,6432,-901,225,53,14],[3,31,2,12379,-3384,60,18,3],[3,32,1,920,230,30,7,0],[3,33,0,5737,-577,90,27,14],[3,33,1,6868,158,352,96,33],[3,33,2,10660,-1317,161,38,21],[3,34,0,3097,852,17,5,0],[3,34,1,935,292,32,9,0],[3,34,2,2194,611,15,3,0],[3,35,0,1369,-525,24,6,4],[3,35,1,481,-12,68,18,6],[3,35,2,1037,160,17,6,1],[3,36,0,15325,-2031,189,49,24],[3,36,1,13776,-2181,369,108,43],[3,36,2,13587,-901,155,40,24],[3,37,0,1345,-25,14,5,2],[3,37,1,1760,395,55,14,0],[3,37,2,322,98,6,2,0],[3,38,0,445,59,7,3,0],[3,38,1,1037,196,26,4,0],[3,38,2,79,40,2,1,0],[3,39,0,183,27,3,1,0],[3,39,1,580,186,26,6,0],[3,39,2,390,133,3,1,0],[3,40,0,7501,-2147,75,22,8],[3,40,1,4930,-1149,190,48,16],[3,40,2,3683,-8,39,11,3],[3,41,0,16011,-3205,199,56,56],[3,41,1,13273,-6831,805,214,94],[3,41,2,14138,1197,154,47,12],[3,42,0,1318,88,5,2,0],[3,42,1,944,335,36,11,0],[3,42,2,198,54,13,2,0],[3,43,1,637,196,9,4,0],[3,43,2,205,68,7,1,0],[3,44,0,3483,704,34,9,0],[3,44,1,3059,825,110,29,0],[3,44,2,1058,277,18,5,0],[3,45,0,18536,2289,169,48,5],[3,45,1,17045,4707,475,123,0],[3,45,2,29959,10261,162,44,3],[3,46,0,673,-77,3,1,1],[3,46,1,536,263,15,3,0],[3,47,0,2599,569,23,7,0],[3,47,1,2019,674,72,19,0],[3,47,2,950,280,30,7,0]],"sh":[[0,0,0,0,25,-11,5,1,0],[0,0,0,1,5492,330,59,13,36],[0,0,0,2,6985,235,70,20,67],[0,0,0,3,20408,-1659,225,60,293],[0,0,1,0,841,-386,31,10,0],[0,0,1,1,3863,578,131,40,92],[0,0,1,2,4864,901,173,53,181],[0,0,1,3,27433,-470,756,196,981],[0,0,2,1,4903,842,37,9,24],[0,0,2,2,8674,-71,63,17,56],[0,0,2,3,20349,252,176,47,222],[0,1,0,0,1990,44,21,4,0],[0,1,0,1,6036,235,69,20,45],[0,1,0,2,15015,175,115,27,85],[0,1,0,3,24192,-955,245,66,325],[0,1,1,0,1900,383,74,18,0],[0,1,1,1,2014,522,151,42,93],[0,1,1,2,7276,1021,256,57,176],[0,1,1,3,24780,4799,755,197,967],[0,1,2,0,5894,1603,25,8,0],[0,1,2,1,6890,1890,57,17,38],[0,1,2,2,2631,409,42,9,32],[0,1,2,3,30063,6932,176,52,250],[0,2,0,0,1405,152,18,3,0],[0,2,0,1,4559,792,34,11,24],[0,2,0,2,6383,645,70,14,38],[0,2,0,3,14621,2411,151,37,179],[0,2,1,0,974,222,61,12,0],[0,2,1,1,2630,58,108,30,66],[0,2,1,2,7150,198,152,43,133],[0,2,1,3,15204,4793,479,131,638],[0,2,2,0,224,55,6,2,0],[0,2,2,1,2423,709,46,11,26],[0,2,2,2,5542,1353,51,16,49],[0,2,2,3,42730,491,160,39,198],[0,3,0,0,1562,37,28,6,0],[0,3,0,1,7016,-55,89,25,49],[0,3,0,2,13066,972,115,29,88],[0,3,0,3,28438,2107,309,85,435],[0,3,1,0,1087,264,62,20,1],[0,3,1,1,8228,2395,190,54,120],[0,3,1,2,15216,2389,276,75,252],[0,3,1,3,28316,4926,914,239,1179],[0,3,2,0,1567,392,25,6,1],[0,3,2,1,5714,777,68,19,42],[0,3,2,2,8585,1532,83,21,74],[0,3,2,3,29088,4328,374,82,411],[1,0,0,0,3858,-233,50,11,1],[1,0,0,1,3291,-625,54,11,26],[1,0,0,2,5048,-570,77,19,69],[1,0,0,3,23395,1198,230,61,293],[1,0,1,0,1523,26,61,19,0],[1,0,1,1,4910,2173,79,24,61],[1,0,1,2,4543,746,228,58,208],[1,0,1,3,14485,-1166,673,170,848],[1,0,2,0,1035,289,8,4,0],[1,0,2,1,3660,740,54,14,35],[1,0,2,2,12873,2576,108,30,110],[1,0,2,3,24252,6563,193,55,250],[1,1,0,0,2350,-124,26,8,0],[1,1,0,1,8574,746,104,19,42],[1,1,0,2,7132,114,74,24,75],[1,1,0,3,35761,-784,271,75,376],[1,1,1,0,1223,283,77,21,0],[1,1,1,1,9364,2998,257,68,159],[1,1,1,2,9130,2423,266,71,219],[1,1,1,3,22939,5336,852,222,1111],[1,1,2,0,9991,3589,22,7,0],[1,1,2,1,11411,-652,89,24,60],[1,1,2,2,11053,2078,95,31,105],[1,1,2,3,27404,5082,249,74,372],[1,2,0,0,72,0,5,2,0],[1,2,0,1,4164,214,45,10,22],[1,2,0,2,6753,-1556,42,10,37],[1,2,0,3,13115,1550,200,51,269],[1,2,1,0,212,-23,19,5,0],[1,2,1,1,3829,668,78,23,49],[1,2,1,2,4128,-144,115,31,95],[1,2,1,3,23085,3109,598,154,778],[1,2,2,0,772,109,20,4,0],[1,2,2,1,1093,231,18,7,12],[1,2,2,2,2247,519,34,6,23],[1,2,2,3,11891,3640,170,37,189],[1,3,0,0,3761,-55,28,8,0],[1,3,0,1,8133,163,65,16,30],[1,3,0,2,12455,1182,126,29,95],[1,3,0,3,32656,1794,378,98,465],[1,3,1,0,831,243,48,17,2],[1,3,1,1,3966,1225,187,54,113],[1,3,1,2,6164,1541,306,79,244],[1,3,1,3,26902,5661,871,225,1128],[1,3,2,0,1984,221,19,3,1],[1,3,2,1,6865,2265,70,18,39],[1,3,2,2,7576,1841,94,29,96],[1,3,2,3,28673,4411,246,66,330],[2,0,0,0,2515,217,12,3,0],[2,0,0,1,4058,-207,68,17,35],[2,0,0,2,12716,-305,116,32,107],[2,0,0,3,31485,41,360,84,411],[2,0,1,0,731,293,42,14,0],[2,0,1,1,2008,-400,142,31,73],[2,0,1,2,5378,1535,264,65,202],[2,0,1,3,37676,4965,890,241,1207],[2,0,2,0,1735,277,19,5,2],[2,0,2,1,2770,492,51,13,28],[2,0,2,2,10179,1395,136,32,102],[2,0,2,3,36180,11597,259,66,335],[2,1,0,0,4247,393,44,13,0],[2,1,0,1,5448,147,69,21,42],[2,1,0,2,7745,-428,93,32,111],[2,1,0,3,28947,1301,386,95,462],[2,1,1,0,3475,723,103,28,0],[2,1,1,1,15131,2124,344,95,203],[2,1,1,2,8908,1523,321,81,264],[2,1,1,3,34287,7129,1021,274,1367],[2,1,2,0,2295,198,19,6,0],[2,1,2,1,4878,199,63,18,34],[2,1,2,2,7632,341,69,21,65],[2,1,2,3,57693,6492,307,82,398],[2,2,0,0,1166,-85,17,6,0],[2,2,0,1,3410,346,35,10,23],[2,2,0,2,6332,842,80,18,62],[2,2,0,3,17014,2043,217,51,256],[2,2,1,0,1763,631,66,19,0],[2,2,1,1,3467,773,130,37,84],[2,2,1,2,9885,1096,240,56,174],[2,2,1,3,13552,2825,559,142,703],[2,2,2,0,3879,424,34,9,0],[2,2,2,1,5533,1751,42,12,25],[2,2,2,2,14347,4208,51,15,42],[2,2,2,3,13264,2849,143,38,185],[2,3,0,0,4761,393,61,14,1],[2,3,0,1,10844,462,91,26,55],[2,3,0,2,7704,319,96,32,96],[2,3,0,3,50510,1480,448,108,567],[2,3,1,0,3198,742,111,33,1],[2,3,1,1,6476,1953,319,81,159],[2,3,1,2,16973,3865,279,83,258],[2,3,1,3,21033,5285,1115,286,1492],[2,3,2,0,4742,1234,28,8,1],[2,3,2,1,18243,1716,103,26,62],[2,3,2,2,12205,1956,75,23,74],[2,3,2,3,30792,4646,299,85,452],[3,0,0,0,2444,-180,36,13,0],[3,0,0,1,8197,-159,82,23,47],[3,0,0,2,6438,-940,80,23,75],[3,0,0,3,27443,-2,303,90,454],[3,0,1,0,2724,473,101,31,1],[3,0,1,1,8609,-1421,313,79,183],[3,0,1,2,19521,2918,398,95,299],[3,0,1,3,27916,-1885,1127,296,1523],[3,0,2,0,2985,766,27,9,0],[3,0,2,1,6986,1365,86,25,53],[3,0,2,2,6329,696,82,21,73],[3,0,2,3,27506,5920,245,73,364],[3,1,0,0,4266,-215,39,10,0],[3,1,0,1,9352,438,141,36,76],[3,1,0,2,14144,209,151,44,148],[3,1,0,3,33093,1748,366,107,527],[3,1,1,0,2527,658,78,22,0],[3,1,1,1,9974,1283,353,98,232],[3,1,1,2,17892,1366,406,100,346],[3,1,1,3,34698,8443,1148,318,1604],[3,1,2,0,3169,445,45,10,0],[3,1,2,1,24514,5802,108,32,66],[3,1,2,2,7989,1555,138,33,105],[3,1,2,3,51467,11499,438,111,552],[3,2,0,0,283,30,5,2,0],[3,2,0,1,8130,-179,59,21,42],[3,2,0,2,7443,1660,81,25,85],[3,2,0,3,22449,-2095,232,61,299],[3,2,1,0,1340,366,62,16,1],[3,2,1,1,6898,1208,191,50,100],[3,2,1,2,9435,1987,291,72,240],[3,2,1,3,22099,2220,651,174,875],[3,2,2,0,8927,-3643,11,3,0],[3,2,2,1,3197,321,44,12,21],[3,2,2,2,14115,3858,87,23,73],[3,2,2,3,18590,3117,201,59,297],[3,3,0,0,4444,433,58,15,1],[3,3,0,1,14025,419,174,48,107],[3,3,0,2,20930,1671,183,49,155],[3,3,0,3,32307,181,447,119,600],[3,3,1,0,4741,1526,151,41,10],[3,3,1,1,9966,2263,399,104,218],[3,3,1,2,14220,3704,509,133,414],[3,3,1,3,53537,14629,1498,373,1877],[3,3,2,0,10926,2711,52,14,0],[3,3,2,1,30286,9056,147,44,86],[3,3,2,2,10246,1905,166,39,121],[3,3,2,3,44502,5312,486,116,585]],"db":[[0,0,0,0,10742,2282,89,22,0],[0,0,0,3,19538,-1661,140,37,34],[0,0,0,4,1749,-1098,21,5,5],[0,0,0,5,881,-628,109,30,30],[0,0,1,0,22519,8219,368,101,0],[0,0,1,1,481,143,12,3,0],[0,0,1,2,9218,776,475,128,18],[0,0,1,5,4784,-8516,236,67,67],[0,0,2,0,3269,1074,61,18,0],[0,0,2,2,14366,2333,185,48,8],[0,0,2,3,575,156,2,1,0],[0,0,2,4,15717,-2541,28,6,6],[0,1,0,0,11705,2932,164,41,0],[0,1,0,1,8241,1142,54,12,1],[0,1,0,2,9651,58,106,29,8],[0,1,0,3,7146,-606,49,15,13],[0,1,0,4,10489,-4025,77,20,20],[0,1,1,0,22037,5987,611,156,0],[0,1,1,2,12883,1557,501,125,14],[0,1,1,5,1049,-819,124,33,33],[0,1,2,0,33668,11821,164,46,0],[0,1,2,2,2083,394,48,16,4],[0,1,2,4,9020,-578,79,21,16],[0,1,2,5,709,-803,9,3,3],[0,2,0,0,19554,4110,175,36,0],[0,2,0,2,5967,448,86,26,3],[0,2,0,4,1448,-558,12,3,3],[0,2,1,0,20609,5469,432,116,0],[0,2,1,2,4123,713,286,80,9],[0,2,1,5,1227,-910,82,20,20],[0,2,2,0,17762,5078,176,46,0],[0,2,2,2,5772,874,72,18,1],[0,2,2,4,27385,-3344,15,4,4],[0,3,0,0,10452,2267,226,57,0],[0,3,0,1,4996,109,44,13,4],[0,3,0,2,33740,1484,260,70,18],[0,3,0,4,714,-478,6,4,4],[0,3,0,5,181,-321,5,1,1],[0,3,1,0,34502,7026,917,252,0],[0,3,1,2,16661,4241,471,125,8],[0,3,1,5,1683,-1293,54,11,11],[0,3,2,0,8141,2352,169,46,0],[0,3,2,2,36782,4700,376,81,10],[0,3,2,5,30,-22,5,1,1],[1,0,0,0,17111,3881,153,36,0],[1,0,0,3,16489,-2534,140,39,39],[1,0,0,4,796,-526,7,1,1],[1,0,0,5,1195,-1052,111,26,26],[1,0,1,0,12354,4632,366,98,0],[1,0,1,1,2660,679,23,7,0],[1,0,1,2,8480,787,394,101,17],[1,0,1,5,1968,-4318,258,65,65],[1,0,2,0,17717,6051,127,38,0],[1,0,2,2,22336,3970,227,61,4],[1,0,2,3,601,137,2,1,0],[1,0,2,4,1167,10,7,3,1],[1,1,0,0,13036,3199,134,45,0],[1,1,0,1,11441,1713,84,20,0],[1,1,0,2,12131,464,120,30,7],[1,1,0,3,5810,-600,62,14,12],[1,1,0,4,11400,-4823,75,17,17],[1,1,1,0,26332,8716,846,222,0],[1,1,1,2,15397,3036,479,124,15],[1,1,1,5,927,-712,127,36,36],[1,1,2,0,40698,13185,282,83,0],[1,1,2,2,8898,2422,71,26,8],[1,1,2,4,6313,-1197,83,23,19],[1,1,2,5,3950,-4312,19,4,4],[1,2,0,0,10124,2389,134,33,0],[1,2,0,2,8157,299,136,36,6],[1,2,0,4,5822,-2479,22,4,4],[1,2,1,0,17029,6907,398,106,0],[1,2,1,2,9079,347,281,72,7],[1,2,1,5,5145,-3643,131,35,35],[1,2,2,0,12105,3954,141,28,0],[1,2,2,2,3865,548,98,25,6],[1,2,2,4,33,-2,3,1,1],[1,3,0,0,19019,4057,281,66,0],[1,3,0,1,5959,206,42,12,6],[1,3,0,2,29993,937,238,65,20],[1,3,0,4,1036,-641,12,3,3],[1,3,0,5,999,-1474,24,5,5],[1,3,1,0,28388,7275,858,227,0],[1,3,1,2,9205,1586,495,133,6],[1,3,1,5,271,-193,59,15,15],[1,3,2,0,12609,4626,157,41,0],[1,3,2,2,32429,4159,270,74,11],[1,3,2,5,60,-46,2,1,1],[2,0,0,0,27330,5613,202,48,0],[2,0,0,3,19364,-2511,178,41,36],[2,0,0,4,1551,-1059,13,4,4],[2,0,0,5,2529,-2296,163,43,43],[2,0,1,0,25764,10002,508,131,0],[2,0,1,1,1096,245,18,5,0],[2,0,1,2,16550,605,590,154,15],[2,0,1,5,2382,-4460,222,61,61],[2,0,2,0,30519,12088,194,50,0],[2,0,2,2,17686,1615,262,63,13],[2,0,2,3,2371,24,6,2,1],[2,0,2,4,288,34,3,1,0],[2,1,0,0,11624,2994,233,65,0],[2,1,0,1,11493,1806,84,19,1],[2,1,0,2,5612,179,126,32,7],[2,1,0,3,10803,-805,83,25,22],[2,1,0,4,6855,-2761,66,20,20],[2,1,1,0,35381,9572,959,253,0],[2,1,1,2,22550,4594,664,185,19],[2,1,1,5,3870,-2667,166,40,40],[2,1,2,0,43827,14858,265,71,0],[2,1,2,2,3272,306,62,19,4],[2,1,2,4,19852,-183,110,32,28],[2,1,2,5,5546,-7752,21,5,5],[2,2,0,0,20178,4517,196,49,0],[2,2,0,2,3847,75,109,27,6],[2,2,0,4,3896,-1445,44,9,9],[2,2,1,0,18855,5625,532,132,0],[2,2,1,2,8670,532,296,82,8],[2,2,1,5,1141,-832,167,40,40],[2,2,2,0,22876,7936,120,33,0],[2,2,2,2,13093,1437,146,38,4],[2,2,2,4,1053,-141,4,3,3],[2,3,0,0,12814,3633,274,64,0],[2,3,0,1,7841,567,41,11,2],[2,3,0,2,49175,1041,348,96,30],[2,3,0,4,3826,-2296,29,7,7],[2,3,0,5,163,-290,4,2,2],[2,3,1,0,31290,7713,1125,302,0],[2,3,1,2,15934,4473,590,156,6],[2,3,1,5,456,-340,109,25,25],[2,3,2,0,17153,4792,182,50,0],[2,3,2,2,47675,6338,312,89,13],[2,3,2,5,1154,-1577,11,3,3],[3,0,0,0,19747,4866,169,50,0],[3,0,0,3,20282,-2551,190,52,52],[3,0,0,4,2454,-1627,24,8,8],[3,0,0,5,2040,-1969,118,39,39],[3,0,1,0,37667,11879,718,187,0],[3,0,1,1,87,18,2,1,0],[3,0,1,2,13187,1432,747,206,25],[3,0,1,5,7830,-13244,472,107,107],[3,0,2,0,18413,5539,196,49,0],[3,0,2,1,3411,832,5,2,0],[3,0,2,2,19398,2536,228,73,15],[3,0,2,3,210,9,2,1,0],[3,0,2,4,2374,-169,9,3,1],[3,1,0,0,15761,3584,269,75,0],[3,1,0,1,15459,2450,91,25,2],[3,1,0,2,6819,450,170,51,8],[3,1,0,3,14532,-1817,100,26,26],[3,1,0,4,8283,-2487,67,20,20],[3,1,1,0,35984,10930,1071,285,0],[3,1,1,2,26769,2594,708,191,14],[3,1,1,5,2337,-1774,206,62,62],[3,1,2,0,51691,17599,409,107,0],[3,1,2,2,18468,5070,135,34,8],[3,1,2,4,16072,-2246,175,42,34],[3,1,2,5,907,-1123,10,3,3],[3,2,0,0,15793,3705,148,42,0],[3,2,0,2,12297,69,179,56,16],[3,2,0,4,10215,-4359,50,11,11],[3,2,1,0,22927,7282,541,138,0],[3,2,1,2,12959,1518,491,137,14],[3,2,1,5,3887,-3020,163,37,37],[3,2,2,0,18170,6010,173,46,0],[3,2,2,2,17193,1790,160,47,8],[3,2,2,4,9465,-4148,10,4,4],[3,3,0,0,21037,4105,377,107,0],[3,3,0,1,8763,538,71,16,5],[3,3,0,2,39242,763,358,97,37],[3,3,0,4,1548,-890,21,4,4],[3,3,0,5,1115,-1811,35,7,7],[3,3,1,0,50511,13272,1636,423,0],[3,3,1,2,31387,9249,806,202,11],[3,3,1,5,565,-400,115,26,26],[3,3,2,0,41117,15386,341,81,0],[3,3,2,2,51597,7541,498,129,13],[3,3,2,5,3246,-3944,12,3,3]],"tpP":[["Canon imageCLASS 2200 Advanced Copier",2,6,61600,25200,20,12.0],["Fellowes PB500 Electric Punch Plastic Comb Binding M",1,3,27453,7753,31,24.0],["Hewlett Packard LaserJet 3310 Copier",2,6,18840,6984,38,20.0],["Canon PC1060 Personal Laser Copier",2,6,11620,4571,19,15.0],["HP Designjet T520 Inkjet Large Format Printer - 24\" ",2,11,18375,4095,12,16.7],["Ativa V4110MDD Micro-Cut Shredder",2,11,7700,3773,11,0.0],["3D Systems Cube Printer, 2nd Generation, Magenta",2,11,14300,3718,11,0.0],["Plantronics Savi W720 Multi-Device Wireless Headset ",2,0,9367,3696,24,5.7],["Ibico EPK-21 Electric Binding System",1,3,15876,3345,13,33.3],["Zebra ZM400 Thermal Label Printer",2,11,6966,3344,6,0.0],["Honeywell Enviracaire Portable HEPA Air Cleaner for ",1,1,11304,3247,40,5.0],["Hewlett Packard 610 Color Digital Copier / Printer",2,6,8900,3125,21,14.3]],"tpL":[["Cubify CubeX 3D Printer Double Head Print",2,11,11100,-8880,9,53.3],["Lexmark MX611dhe Monochrome Laser Printer",2,11,16830,-4590,18,40.0],["Cubify CubeX 3D Printer Triple Head Print",2,11,8000,-3840,4,50.0],["Chromcraft Bull-Nose Wood Oval Conference Tables & B",0,16,9918,-2876,27,28.0],["Bush Advantage Collection Racetrack Conference Table",0,16,9545,-1934,33,35.0],["GBC DocuBind P400 Electric Binding System",1,3,17965,-1878,27,45.0],["Cisco TelePresence System EX90 Videoconferencing Uni",2,11,22638,-1811,6,50.0],["Martin Yale Chadless Opener Electric Letter Opener",1,15,16656,-1299,22,10.0],["Balt Solid Wood Round Tables",0,16,6519,-1201,19,20.0],["BoxOffice By Design Rectangular and Half-Moon Meetin",0,16,1706,-1148,15,48.3],["Riverside Furniture Oval Coffee Table, Oval End Tabl",0,16,4446,-1147,25,30.0],["Epson TM-T88V Direct Thermal Printer - Monochrome - ",2,11,1213,-1057,10,55.0]],"tpS":[["Canon imageCLASS 2200 Advanced Copier",2,6,61600,25200,20,12.0],["Fellowes PB500 Electric Punch Plastic Comb Binding M",1,3,27453,7753,31,24.0],["Cisco TelePresence System EX90 Videoconferencing Uni",2,11,22638,-1811,6,50.0],["HON 5400 Series Task Chairs for Big and Tall",0,5,21871,0,39,20.0],["GBC DocuBind TL300 Electric Binding System",1,3,19823,2234,37,30.0],["GBC Ibimaster 500 Manual ProClick Binding System",1,3,19024,761,48,52.2],["Hewlett Packard LaserJet 3310 Copier",2,6,18840,6984,38,20.0],["HP Designjet T520 Inkjet Large Format Printer - 24\" ",2,11,18375,4095,12,16.7],["GBC DocuBind P400 Electric Binding System",1,3,17965,-1878,27,45.0],["High Speed Automatic Electric Letter Opener",1,15,17030,-262,11,6.7],["Lexmark MX611dhe Monochrome Laser Printer",2,11,16830,-4590,18,40.0],["Martin Yale Chadless Opener Electric Letter Opener",1,15,16656,-1299,22,10.0]],"tCit":[["New York City","New York",1,256368,62037,3417],["Los Angeles","California",3,175851,30441,2879],["Seattle","Washington",3,119541,29156,1590],["San Francisco","California",3,112669,17507,1935],["Philadelphia","Pennsylvania",1,109077,-13838,1981],["Houston","Texas",0,64505,-10154,1466],["Chicago","Illinois",0,48540,-6655,1132],["San Diego","California",3,47521,6377,670],["Detroit","Michigan",0,42447,13182,441],["Jacksonville","Florida",2,39133,-2446,248],["San Antonio","Texas",0,21844,-7299,247],["Newark","Delaware",1,20448,8086,225]],"wCit":[["Philadelphia","Pennsylvania",1,109077,-13838,1981],["Houston","Texas",0,64505,-10154,1466],["San Antonio","Texas",0,21844,-7299,247],["Lancaster","Ohio",1,8203,-7150,121],["Chicago","Illinois",0,48540,-6655,1132],["Burlington","North Carolina",2,12681,-5895,46],["Louisville","Colorado",3,5070,-3406,90],["Dallas","Texas",0,20132,-2847,555],["Phoenix","Arizona",3,11000,-2791,224],["Jacksonville","Florida",2,39133,-2446,248]],"tCus":[["SM-20320",2,1,25043,-1981,5],["TC-20980",1,2,19052,8981,5],["RB-19360",0,3,15117,6976,6],["TA-21385",2,1,14596,4704,4],["AB-10105",0,0,14474,5445,10],["KL-16645",0,3,14175,807,12],["SC-20095",0,3,14142,5757,9],["HL-15040",0,0,12873,5622,6],["SE-20110",0,3,12209,2651,11],["CC-12370",0,0,12129,2177,5],["TS-21370",1,1,11892,2372,6],["GT-14710",0,3,11820,2163,11]],"ord":[["CA-2014-145317","2014-03-18",0,2,"Florida","Jacksonville",2,3,[0,1,2],23661,-1790,25,29],["CA-2016-118689","2016-10-02",2,0,"Indiana","Lafayette",1,3,[1,2],18337,8762,18,0],["CA-2017-140151","2017-03-23",3,3,"Washington","Seattle",0,1,[1,2],14052,6734,9,0],["CA-2017-127180","2017-10-22",3,1,"New York","New York City",2,1,[1,2],13716,4597,18,5],["CA-2014-139892","2014-09-08",0,0,"Texas","San Antonio",0,3,[0,1,2],10540,-1879,37,33],["CA-2017-166709","2017-11-17",3,1,"Delaware","Newark",0,3,[2],10500,5040,3,0],["CA-2014-116904","2014-09-23",0,0,"Minnesota","Minneapolis",0,3,[1],9900,4669,17,0],["CA-2016-117121","2016-12-17",2,0,"Michigan","Detroit",0,3,[1],9893,4946,13,0],["US-2016-107440","2016-04-16",2,1,"New Jersey","Lakewood",1,3,[0,1,2],9135,2381,14,0],["CA-2016-158841","2016-02-02",2,2,"Virginia","Arlington",0,2,[0,1,2],8805,2825,20,0],["CA-2016-143714","2016-05-23",2,1,"Pennsylvania","Philadelphia",0,3,[1,2],8539,1095,10,43],["CA-2014-143917","2014-07-25",0,3,"California","San Francisco",0,2,[0,1],8319,377,17,0],["US-2017-168116","2017-11-04",3,2,"North Carolina","Burlington",1,0,[1,2],8167,-3825,6,35],["US-2015-126977","2015-09-17",1,1,"New York","New York City",0,3,[0,1,2],7678,543,40,5],["CA-2017-100111","2017-09-20",3,1,"New York","New York City",0,3,[0,1,2],7360,1572,52,4],["CA-2014-145541","2014-12-14",0,1,"New York","New York City",0,3,[2],7000,2240,4,0],["CA-2015-145352","2015-03-16",1,2,"Georgia","Atlanta",0,3,[1],6413,3192,12,0],["CA-2014-128209","2014-11-17",0,1,"New York","Buffalo",0,3,[0,1],6161,676,13,20],["US-2016-143819","2016-03-01",2,1,"New York","Yonkers",0,3,[0,1,2],6126,2253,18,10],["CA-2015-114811","2015-11-08",1,1,"New York","New York City",1,0,[0,1,2],5851,2509,16,2],["CA-2017-138289","2017-01-16",3,0,"Michigan","Jackson",0,2,[0,1],5803,2602,14,0],["US-2014-106992","2014-09-19",0,0,"Texas","Houston",1,2,[2],5580,-762,10,40],["US-2016-140158","2016-10-04",2,1,"Rhode Island","Providence",2,3,[1,2],5549,2640,13,0],["CA-2017-143112","2017-10-05",3,1,"New York","New York City",1,3,[0,2],5509,1398,10,3],["CA-2017-135909","2017-10-13",3,3,"California","Sacramento",1,3,[1,2],5326,1938,13,13],["CA-2016-108196","2016-11-25",2,1,"Ohio","Lancaster",0,3,[1,2],5017,-6892,10,53],["CA-2014-169019","2014-07-26",0,0,"Texas","San Antonio",0,3,[0,1,2],2657,-3791,31,67],["CA-2017-134845","2017-04-17",3,3,"Colorado","Louisville",2,3,[1,2],2613,-3424,22,60],["US-2017-122714","2017-12-07",3,0,"Illinois","Chicago",1,3,[1],1890,-2929,5,80],["CA-2017-131254","2017-11-19",3,0,"Texas","Houston",0,1,[0,1],1729,-2330,14,43],["CA-2015-147830","2015-12-15",1,1,"Ohio","Newark",0,1,[0,2],4190,-1980,17,37],["CA-2015-116638","2015-01-28",1,2,"North Carolina","Concord",0,2,[0],4298,-1862,13,40],["CA-2016-130946","2016-04-08",2,0,"Texas","Houston",0,3,[0,1,2],1617,-1790,17,43],["US-2015-150630","2015-09-17",1,1,"Pennsylvania","Philadelphia",0,3,[0,1],3329,-1648,28,39],["CA-2014-165309","2014-11-11",0,0,"Texas","Houston",0,3,[1,2],1639,-1341,27,37],["US-2017-120390","2017-10-19",3,2,"North Carolina","Burlington",2,3,[1],1633,-1307,4,70],["CA-2015-146262","2015-01-02",1,1,"Ohio","Medina",1,3,[0,1,2],1817,-1196,21,40],["CA-2017-128363","2017-08-13",3,2,"Tennessee","Memphis",0,3,[0,1,2],2383,-1145,28,27],["CA-2017-152093","2017-09-10",3,0,"Illinois","Chicago",2,3,[1],763,-1144,3,80],["US-2017-148551","2017-01-12",3,0,"Texas","Dallas",1,3,[1],761,-1141,5,80],["CA-2015-140025","2015-04-07",1,0,"Texas","San Antonio",0,3,[1,2],847,-1133,14,50],["CA-2015-155600","2015-12-04",1,2,"Tennessee","Clarksville",0,2,[1],1635,-1053,11,45],["CA-2015-105571","2015-11-07",1,2,"Florida","Miami",1,3,[1],1362,-1044,14,70],["US-2017-162558","2017-10-02",3,2,"Tennessee","Knoxville",2,1,[0,1],2438,-1035,23,37],["US-2014-148838","2014-03-17",0,1,"New York","New York City",1,3,[0,1],3455,-1032,25,24],["CA-2017-158379","2017-09-22",3,1,"Pennsylvania","Philadelphia",0,2,[1,2],4749,-1031,10,37],["CA-2016-107783","2016-07-28",2,1,"Pennsylvania","Bethlehem",0,1,[0,1],1557,-991,14,47]]};
+
+// State Tile Map coordinates (col, row) — contiguous 48 + DC
+const TILE_POS = {
+  WA:[0,0], MT:[2,0], ND:[3,0], MN:[4,0], WI:[6,0], MI:[7,0], VT:[9,0], NH:[10,0], ME:[11,0],
+  OR:[0,1], ID:[1,1], WY:[2,1], SD:[3,1], IA:[4,1], IL:[5,1], IN:[6,1], OH:[7,1], PA:[8,1], NY:[9,1], MA:[10,1],
+  CA:[0,2], NV:[1,2], UT:[2,2], CO:[3,2], NE:[4,2], MO:[5,2], KY:[6,2], WV:[7,2], VA:[8,2], MD:[9,2], NJ:[10,2], CT:[11,2],
+  AZ:[1,3], NM:[2,3], KS:[3,3], AR:[4,3], TN:[5,3], NC:[6,3], SC:[7,3], DE:[9,3], DC:[10,3], RI:[11,3],
+  OK:[3,4], LA:[4,4], MS:[5,4], AL:[6,4], GA:[7,4],
+  TX:[3,5], FL:[7,5]
+};
+
+// App state
+const state = {
+  y: 'all',
+  r: 'all',
+  c: 'all',
+  tab: 'overview',
+  gran: 'month',
+  tmetric: 'profit',
+  scSort: 'profit',
+  pList: 'profit',
+  mapMetric: 'profit',
+  selState: 'California',
+  capIdx: 2,
+  orderSearch: '',
+  orderFilt: 'all',
+  orderSort: { col: 'sales', dir: -1 },
+};
+
+// Formatters
+const fmt$ = v => {
+  const neg = v < 0;
+  const a = Math.abs(v);
+  if (a >= 1e6) return (neg ? '-$' : '$') + (a/1e6).toFixed(2) + 'M';
+  if (a >= 1e3) return (neg ? '-$' : '$') + (a/1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K';
+  return (neg ? '-$' : '$') + Math.round(a).toLocaleString();
+};
+const fmtFull$ = v => (v < 0 ? '-$' : '$') + Math.abs(Math.round(v)).toLocaleString();
+const fmtPct = (v, dec=1) => (v >= 0 ? '' : '') + v.toFixed(dec) + '%';
+const fmtNum = v => Math.round(v).toLocaleString();
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const CAT_COLORS = ['var(--chart-3)', 'var(--chart-2)', 'var(--chart-1)']; // Furn, Off, Tech
+const SEG_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-4)'];
+const REG_COLORS = ['var(--chart-3)', 'var(--chart-1)', 'var(--chart-4)', 'var(--chart-2)'];
+
+// Tooltip helpers
+const tip = document.getElementById('tooltip');
+function showTip(e, html) {
+  tip.innerHTML = html;
+  tip.style.opacity = '1';
+  moveTip(e);
+}
+function moveTip(e) {
+  const pad = 14;
+  let x = e.clientX + pad, y = e.clientY + pad;
+  const r = tip.getBoundingClientRect();
+  if (x + r.width > window.innerWidth - 8) x = e.clientX - r.width - pad;
+  if (y + r.height > window.innerHeight - 8) y = e.clientY - r.height - pad;
+  tip.style.left = Math.max(8, x) + 'px';
+  tip.style.top = Math.max(8, y) + 'px';
+}
+function hideTip() { tip.style.opacity = '0'; }
+
+function matchFilter(y, r, c) {
+  if (state.y !== 'all' && y !== +state.y) return false;
+  if (state.r !== 'all' && r !== +state.r) return false;
+  if (state.c !== 'all' && c !== +state.c) return false;
+  return true;
+}
+
+function getExactOrderCount(y, r, c) {
+  const yk = y === 'all' ? 4 : +y;
+  const rk = r === 'all' ? 4 : +r;
+  const ck = c === 'all' ? 3 : +c;
+  return D.oc[`${yk}${rk}${ck}`] || 0;
+}
+
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+function computeTotals(yFilter = state.y, rFilter = state.r, cFilter = state.c) {
+  let sales=0, profit=0, qty=0, lines=0, loss=0, discSum=0, leadSum=0;
+  for (const row of D.ym) {
+    const [y,m,rg,ct,s,p,q,l,lo,ds,ld] = row;
+    if (yFilter !== 'all' && y !== +yFilter) continue;
+    if (rFilter !== 'all' && rg !== +rFilter) continue;
+    if (cFilter !== 'all' && ct !== +cFilter) continue;
+    sales+=s; profit+=p; qty+=q; lines+=l; loss+=lo; discSum+=ds; leadSum+=ld;
+  }
+  const orders = getExactOrderCount(yFilter, rFilter, cFilter);
+  return {
+    sales, profit, qty, lines, loss, orders,
+    margin: sales ? (profit/sales*100) : 0,
+    aov: orders ? (sales/orders) : 0,
+    lossRate: lines ? (loss/lines*100) : 0,
+    avgDisc: lines ? (discSum/lines*100) : 0,
+    avgLead: lines ? (leadSum/lines) : 0,
+  };
+}
+
+function renderKPIs() {
+  const t = computeTotals();
+  let salesDelta = '', profitDelta = '', ordersDelta = '';
+  if (state.y !== 'all' && +state.y > 0) {
+    const prev = computeTotals(String(+state.y - 1), state.r, state.c);
+    const pct = (cur, old) => old ? ((cur - old) / Math.abs(old) * 100) : 0;
+    const badge = v => `<span class="text-xs font-medium ${v>=0?'text-[var(--success)]':'text-[var(--error)]'}">${v>=0?'▲':'▼'} ${Math.abs(v).toFixed(1)}% YoY</span>`;
+    salesDelta = badge(pct(t.sales, prev.sales));
+    profitDelta = badge(pct(t.profit, prev.profit));
+    ordersDelta = badge(pct(t.orders, prev.orders));
+  } else if (state.y === 'all') {
+    const y0 = computeTotals('0', state.r, state.c);
+    const y3 = computeTotals('3', state.r, state.c);
+    const g = (a,b) => b ? ((a-b)/Math.abs(b)*100) : 0;
+    const badge = v => `<span class="text-xs font-medium ${v>=0?'text-[var(--success)]':'text-[var(--error)]'}">${v>=0?'+':''}${v.toFixed(0)}% ’14→’17</span>`;
+    salesDelta = badge(g(y3.sales, y0.sales));
+    profitDelta = badge(g(y3.profit, y0.profit));
+    ordersDelta = badge(g(y3.orders, y0.orders));
+  } else {
+    salesDelta = `<span class="text-xs text-[var(--muted-foreground)]">Baseline year</span>`;
+    profitDelta = `<span class="text-xs text-[var(--muted-foreground)]">Baseline year</span>`;
+    ordersDelta = `<span class="text-xs text-[var(--muted-foreground)]">Baseline year</span>`;
+  }
+
+  const cards = [
+    { label: 'Total Sales', val: fmt$(t.sales), sub: `${fmtNum(t.qty)} units sold`, delta: salesDelta },
+    { label: 'Net Profit', val: fmt$(t.profit), sub: `${fmtFull$(t.profit)} exact`, delta: profitDelta, valCls: t.profit < 0 ? 'text-[var(--error)]' : '' },
+    { label: 'Profit Margin', val: fmtPct(t.margin), sub: t.margin >= 12 ? 'Healthy margin' : (t.margin >= 0 ? 'Thin margin' : 'Unprofitable'), delta: `<span class="text-xs font-medium ${t.margin>=10?'text-[var(--success)]':(t.margin>=0?'text-[var(--warning)]':'text-[var(--error)]')}">Avg disc ${t.avgDisc.toFixed(1)}%</span>` },
+    { label: 'Unique Orders', val: fmtNum(t.orders), sub: `AOV ${fmtFull$(t.aov)}`, delta: ordersDelta },
+    { label: 'Loss-Making Lines', val: fmtPct(t.lossRate), sub: `${fmtNum(t.loss)} of ${fmtNum(t.lines)} lines`, delta: `<span class="text-xs text-[var(--muted-foreground)]">Avg ship ${t.avgLead.toFixed(1)}d</span>`, valCls: t.lossRate > 25 ? 'text-[var(--error)]' : '' },
+  ];
+
+  document.getElementById('kpiRow').innerHTML = cards.map(c => `
+    <div class="rounded-xl border border-[var(--border)] bg-[var(--card)] p-3.5 sm:p-4 flex flex-col gap-1 min-w-0">
+      <div class="text-xs font-medium text-[var(--muted-foreground)]">${c.label}</div>
+      <div class="text-xl sm:text-2xl font-semibold tracking-tight tabular ${c.valCls || 'text-[var(--foreground)]'}">${c.val}</div>
+      <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 pt-0.5">
+        <span class="text-xs text-[var(--muted-foreground)] tabular">${c.sub}</span>
+        ${c.delta}
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderFilterSummary() {
+  const parts = [];
+  if (state.y !== 'all') parts.push(D.m.y[+state.y]);
+  if (state.r !== 'all') parts.push(D.m.r[+state.r]);
+  if (state.c !== 'all') parts.push(D.m.c[+state.c]);
+  const badge = document.getElementById('filterBadge');
+  if (parts.length) {
+    badge.textContent = parts.length;
+    badge.classList.remove('hidden');
+    document.getElementById('activeFilterSummary').innerHTML = `Showing: <span class="font-medium text-[var(--foreground)]">${parts.join(' · ')}</span>`;
+  } else {
+    badge.classList.add('hidden');
+    document.getElementById('activeFilterSummary').textContent = 'All data selected';
+  }
+}
+
+function renderInsightStrip() {
+  // Best region, worst subcat, peak month, loss from >20% disc
+  const regAgg = [0,1,2,3].map(r => {
+    let s=0,p=0; for (const row of D.ym) if ((state.y==='all'||row[0]===+state.y) && row[2]===r && (state.c==='all'||row[3]===+state.c)) { s+=row[4]; p+=row[5]; }
+    return { r, name: D.m.r[r], s, p };
+  }).filter(x => x.s > 0).sort((a,b) => b.p - a.p);
+
+  const scAgg = D.m.sc.map((name, i) => ({ name, cat: D.m.scCat[i], s:0, p:0 }));
+  for (const row of D.sc) {
+    const [y,rg,sc,s,p] = row;
+    if (state.y !== 'all' && y !== +state.y) continue;
+    if (state.r !== 'all' && rg !== +state.r) continue;
+    if (state.c !== 'all' && D.m.scCat[sc] !== +state.c) continue;
+    scAgg[sc].s += s; scAgg[sc].p += p;
+  }
+  const activeSc = scAgg.filter(x => x.s > 0);
+  const topSc = activeSc.slice().sort((a,b) => b.p - a.p)[0];
+  const botSc = activeSc.slice().sort((a,b) => a.p - b.p)[0];
+
+  let deepLoss = 0, deepLines = 0;
+  for (const row of D.db) {
+    const [y,rg,ct,db,s,p,q,l] = row;
+    if (!matchFilter(y,rg,ct)) continue;
+    if (db >= 3) { deepLoss += p; deepLines += l; }
+  }
+
+  document.getElementById('insightStrip').innerHTML = `
+    <span class="font-semibold text-[var(--primary)]">Key Insights</span>
+    ${regAgg[0] ? `<span class="text-[var(--muted-foreground)]">Top Region: <strong class="text-[var(--foreground)]">${regAgg[0].name}</strong> (${fmt$(regAgg[0].p)} profit)</span>` : ''}
+    ${topSc ? `<span class="text-[var(--muted-foreground)]">Top Driver: <strong class="text-[var(--success)]">${topSc.name}</strong> (${fmt$(topSc.p)})</span>` : ''}
+    ${botSc && botSc.p < 0 ? `<span class="text-[var(--muted-foreground)]">Biggest Drag: <strong class="text-[var(--error)]">${botSc.name}</strong> (${fmt$(botSc.p)})</span>` : ''}
+    <span class="text-[var(--muted-foreground)]">Discounts &gt;20%: <strong class="text-[var(--error)]">${fmt$(deepLoss)}</strong> net loss across ${fmtNum(deepLines)} lines</span>
+  `;
+}
+
+// --- OVERVIEW CHARTS ---
+function renderTrendChart() {
+  const el = document.getElementById('trendChart');
+  const isMonth = state.gran === 'month';
+  const buckets = new Map();
+  for (const row of D.ym) {
+    const [y,m,rg,ct,s,p,q,l] = row;
+    if (!matchFilter(y,rg,ct)) continue;
+    const key = isMonth ? `${y}-${String(m).padStart(2,'0')}` : `${y}-Q${Math.floor(m/3)+1}`;
+    const label = isMonth ? `${MONTHS[m]} '${String(D.m.y[y]).slice(2)}` : `Q${Math.floor(m/3)+1} '${String(D.m.y[y]).slice(2)}`;
+    if (!buckets.has(key)) buckets.set(key, { key, label, s:0, p:0, l:0 });
+    const b = buckets.get(key); b.s+=s; b.p+=p; b.l+=l;
+  }
+  const data = Array.from(buckets.values()).sort((a,b) => a.key.localeCompare(b.key));
+  data.forEach(d => d.margin = d.s ? d.p/d.s*100 : 0);
+
+  document.getElementById('trendSubtitle').textContent =
+    `${isMonth ? 'Monthly' : 'Quarterly'} revenue bars with ${state.tmetric === 'profit' ? 'net profit' : 'profit margin %'} line (${data.length} periods)`;
+
+  if (!data.length) { el.innerHTML = '<div class="py-12 text-center text-xs text-[var(--muted-foreground)]">No data for current filters</div>'; return; }
+
+  const W = Math.max(580, el.clientWidth || 680), H = 260;
+  const pad = { t: 20, r: 54, b: 38, l: 54 };
+  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+
+  const maxS = Math.max(...data.map(d => d.s)) * 1.12 || 100;
+  const lineVals = data.map(d => state.tmetric === 'profit' ? d.p : d.margin);
+  const minL = Math.min(0, ...lineVals) * 1.15;
+  const maxL = Math.max(1, ...lineVals) * 1.15;
+  const spanL = (maxL - minL) || 1;
+
+  const bw = Math.max(4, pw / data.length * 0.62);
+  const xAt = i => pad.l + (i + 0.5) * (pw / data.length);
+  const yS = v => pad.t + ph - (v / maxS) * ph;
+  const yL = v => pad.t + ph - ((v - minL) / spanL) * ph;
+
+  // Gridlines
+  let grid = '';
+  for (let i=0;i<=4;i++) {
+    const valS = maxS * i / 4;
+    const yy = yS(valS);
+    grid += `<line x1="${pad.l}" x2="${W-pad.r}" y1="${yy}" y2="${yy}" stroke="var(--border)" stroke-dasharray="${i===0?'':'3,3'}" opacity="0.7"/>`;
+    grid += `<text x="${pad.l-8}" y="${yy+4}" text-anchor="end" fill="var(--muted-foreground)" font-size="12">${fmt$(valS).replace('.0','')}</text>`;
+    const valL = minL + spanL * i / 4;
+    grid += `<text x="${W-pad.r+8}" y="${yy+4}" text-anchor="start" fill="var(--muted-foreground)" font-size="12">${state.tmetric==='profit'?fmt$(valL).replace('.0',''):valL.toFixed(0)+'%'}</text>`;
+  }
+
+  // Zero line for profit/margin if minL < 0
+  let zeroLine = '';
+  if (minL < 0 && maxL > 0) {
+    const zy = yL(0);
+    zeroLine = `<line x1="${pad.l}" x2="${W-pad.r}" y1="${zy}" y2="${zy}" stroke="var(--error)" stroke-width="1" stroke-dasharray="4,3" opacity="0.65"/>`;
+  }
+
+  const bars = data.map((d, i) => {
+    const x = xAt(i) - bw/2, y = yS(d.s), h = Math.max(1, pad.t + ph - y);
+    return `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="2" fill="var(--chart-1)" opacity="0.32" data-idx="${i}" class="trend-hit" style="cursor:pointer"/>`;
+  }).join('');
+
+  const linePts = data.map((d,i) => `${xAt(i)},${yL(lineVals[i])}`).join(' ');
+  const dots = data.map((d,i) => {
+    const v = lineVals[i];
+    const col = v < 0 ? 'var(--error)' : 'var(--success)';
+    return `<circle cx="${xAt(i)}" cy="${yL(v)}" r="${data.length>24?3:4.5}" fill="${col}" stroke="var(--card)" stroke-width="1.5" data-idx="${i}" class="trend-hit" style="cursor:pointer"/>`;
+  }).join('');
+
+  const step = Math.max(1, Math.ceil(data.length / 10));
+  const xLabels = data.map((d,i) => (i % step === 0 || i === data.length - 1)
+    ? `<text x="${xAt(i)}" y="${H-12}" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">${d.label}</text>` : '').join('');
+
+  // Invisible full-height hover bands
+  const hitBands = data.map((d,i) => {
+    const x = pad.l + i * (pw / data.length);
+    return `<rect x="${x}" y="${pad.t}" width="${pw/data.length}" height="${ph}" fill="transparent" data-idx="${i}" class="trend-hit" style="cursor:pointer"/>`;
+  }).join('');
+
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" style="min-width:480px">
+    ${grid}${zeroLine}${bars}
+    <polyline fill="none" stroke="var(--chart-2)" stroke-width="2" points="${linePts}"/>
+    ${dots}${xLabels}${hitBands}
+  </svg>
+  <div class="flex flex-wrap items-center justify-center gap-4 text-xs text-[var(--muted-foreground)] pt-1">
+    <span class="flex items-center gap-1.5"><span class="w-3 h-2.5 rounded-sm inline-block opacity-45" style="background:var(--chart-1)"></span>Sales</span>
+    <span class="flex items-center gap-1.5"><span class="w-3 h-0.5 inline-block" style="background:var(--chart-2)"></span>${state.tmetric==='profit'?'Net Profit ($)':'Profit Margin (%)'}</span>
+    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--error)"></span>Negative period</span>
+  </div>`;
+
+  el.querySelectorAll('.trend-hit').forEach(node => {
+    node.addEventListener('mouseenter', e => {
+      const d = data[+node.dataset.idx];
+      showTip(e, `<div class="font-semibold mb-1">${d.label}</div>
+        <div class="flex justify-between gap-4"><span class="text-[var(--muted-foreground)]">Sales</span><span class="tabular font-medium">${fmtFull$(d.s)}</span></div>
+        <div class="flex justify-between gap-4"><span class="text-[var(--muted-foreground)]">Profit</span><span class="tabular font-medium ${d.p<0?'text-[var(--error)]':'text-[var(--success)]'}">${fmtFull$(d.p)}</span></div>
+        <div class="flex justify-between gap-4"><span class="text-[var(--muted-foreground)]">Margin</span><span class="tabular font-medium">${d.margin.toFixed(1)}%</span></div>
+        <div class="flex justify-between gap-4"><span class="text-[var(--muted-foreground)]">Lines</span><span class="tabular">${d.l}</span></div>`);
+    });
+    node.addEventListener('mousemove', moveTip);
+    node.addEventListener('mouseleave', hideTip);
+  });
+}
+
+function renderSegmentChart() {
+  const agg = [0,1,2].map(sg => ({ sg, name: D.m.sg[sg], s:0, p:0, q:0 }));
+  for (const row of D.sg) {
+    const [y,rg,ct,sg,s,p,q] = row;
+    if (!matchFilter(y,rg,ct)) continue;
+    agg[sg].s += s; agg[sg].p += p; agg[sg].q += q;
+  }
+  const totalS = agg.reduce((a,b) => a+b.s, 0) || 1;
+  const R = 64, cx = 86, cy = 86, C = 2*Math.PI*R;
+  let offset = 0;
+  const arcs = agg.map((d,i) => {
+    const frac = d.s / totalS;
+    const len = frac * C;
+    const arc = `<circle cx="${cx}" cy="${cy}" r="${R}" fill="none" stroke="${SEG_COLORS[i]}" stroke-width="24"
+      stroke-dasharray="${Math.max(0, len-2)} ${C}" stroke-dashoffset="${-offset}" transform="rotate(-90 ${cx} ${cy})"
+      class="seg-arc" data-idx="${i}" style="cursor:pointer"/>`;
+    offset += len;
+    return arc;
+  }).join('');
+
+  const el = document.getElementById('segmentChart');
+  el.innerHTML = `
+    <svg viewBox="0 0 172 172" class="w-44 h-44">
+      ${arcs}
+      <text x="${cx}" y="${cy-4}" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">Total Sales</text>
+      <text x="${cx}" y="${cy+15}" text-anchor="middle" fill="var(--foreground)" font-size="15" font-weight="600">${fmt$(totalS)}</text>
+    </svg>
+    <div class="w-full space-y-2">
+      ${agg.map((d,i) => {
+        const pct = d.s / totalS * 100;
+        const mgn = d.s ? d.p / d.s * 100 : 0;
+        return `<div class="flex items-center justify-between text-xs gap-2 py-1 border-b border-[var(--border)] last:border-0">
+          <span class="flex items-center gap-2 font-medium"><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${SEG_COLORS[i]}"></span>${d.name}</span>
+          <span class="tabular text-[var(--muted-foreground)]">${pct.toFixed(1)}% · ${fmt$(d.s)}</span>
+          <span class="tabular font-medium ${mgn<0?'text-[var(--error)]':'text-[var(--success)]'}">${mgn.toFixed(1)}% mgn</span>
+        </div>`;
+      }).join('')}
+    </div>`;
+
+  el.querySelectorAll('.seg-arc').forEach(node => {
+    node.addEventListener('mouseenter', e => {
+      const d = agg[+node.dataset.idx];
+      showTip(e, `<div class="font-semibold mb-1">${d.name}</div>
+        <div>Sales: <strong class="tabular">${fmtFull$(d.s)}</strong> (${(d.s/totalS*100).toFixed(1)}%)</div>
+        <div>Profit: <strong class="tabular">${fmtFull$(d.p)}</strong></div>
+        <div>Margin: <strong class="tabular">${d.s?(d.p/d.s*100).toFixed(1):0}%</strong></div>
+        <div>Units: <strong class="tabular">${fmtNum(d.q)}</strong></div>`);
+    });
+    node.addEventListener('mousemove', moveTip);
+    node.addEventListener('mouseleave', hideTip);
+  });
+}
+
+function renderBreakdown(containerId, items, activeIdx, onClick) {
+  const maxS = Math.max(...items.map(x => x.s), 1);
+  const totalS = items.reduce((a,b) => a + b.s, 0) || 1;
+  const el = document.getElementById(containerId);
+  el.innerHTML = items.map(x => {
+    const w = Math.max(2, x.s / maxS * 100);
+    const mgn = x.s ? x.p / x.s * 100 : 0;
+    const isSel = activeIdx !== 'all' && +activeIdx === x.idx;
+    return `<button data-idx="${x.idx}" class="w-full text-left rounded-lg p-2.5 border transition ${isSel ? 'border-[var(--primary)] bg-[var(--content)]' : 'border-transparent hover:bg-[var(--content)]'}">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs mb-1.5">
+        <span class="font-medium text-[var(--foreground)] flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full" style="background:${x.color}"></span>
+          ${x.name}
+          <span class="text-[var(--muted-foreground)] font-normal">(${(x.s/totalS*100).toFixed(1)}%)</span>
+        </span>
+        <span class="tabular flex items-center gap-3">
+          <span class="font-semibold">${fmt$(x.s)}</span>
+          <span class="${x.p<0?'text-[var(--error)]':'text-[var(--success)]'} font-medium">${fmt$(x.p)}</span>
+          <span class="px-1.5 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] ${mgn<5?'text-[var(--warning)]':'text-[var(--muted-foreground)]'}">${mgn.toFixed(1)}%</span>
+        </span>
+      </div>
+      <div class="w-full h-2 rounded-full bg-[var(--background)] overflow-hidden">
+        <div class="h-full rounded-full transition-all" style="width:${w}%;background:${x.color}"></div>
+      </div>
+    </button>`;
+  }).join('');
+  el.querySelectorAll('button').forEach(btn => {
+    btn.addEventListener('click', () => onClick(+btn.dataset.idx));
+  });
+}
+
+function renderOverview() {
+  renderInsightStrip();
+  renderTrendChart();
+  renderSegmentChart();
+
+  const regs = [3,1,0,2].map(r => {
+    let s=0,p=0;
+    for (const row of D.ym) if ((state.y==='all'||row[0]===+state.y) && row[2]===r && (state.c==='all'||row[3]===+state.c)) { s+=row[4]; p+=row[5]; }
+    return { idx:r, name:D.m.r[r], s, p, color:REG_COLORS[r] };
+  });
+  renderBreakdown('regionBreakdown', regs, state.r, idx => {
+    state.r = (state.r === String(idx)) ? 'all' : String(idx);
+    syncFilterControls(); renderAll();
+  });
+
+  const cats = [2,0,1].map(c => {
+    let s=0,p=0;
+    for (const row of D.ym) if ((state.y==='all'||row[0]===+state.y) && (state.r==='all'||row[2]===+state.r) && row[3]===c) { s+=row[4]; p+=row[5]; }
+    return { idx:c, name:D.m.c[c], s, p, color:CAT_COLORS[c] };
+  });
+  renderBreakdown('categoryBreakdown', cats, state.c, idx => {
+    state.c = (state.c === String(idx)) ? 'all' : String(idx);
+    syncFilterControls(); renderAll();
+  });
+
+  // Yearly trajectory cards
+  const yCards = [0,1,2,3].map(y => {
+    const t = computeTotals(String(y), state.r, state.c);
+    const prev = y > 0 ? computeTotals(String(y-1), state.r, state.c) : null;
+    const yoy = prev && prev.sales ? ((t.sales - prev.sales)/prev.sales*100) : null;
+    const isSel = state.y === String(y);
+    return `<button data-y="${y}" class="text-left rounded-lg border p-3 transition ${isSel?'border-[var(--primary)] bg-[var(--content)]':'border-[var(--border)] bg-[var(--background)] hover:border-[var(--primary)]'}">
+      <div class="flex items-center justify-between text-xs mb-1">
+        <span class="font-semibold text-[var(--foreground)]">${D.m.y[y]}</span>
+        ${yoy !== null ? `<span class="tabular font-medium ${yoy>=0?'text-[var(--success)]':'text-[var(--error)]'}">${yoy>=0?'+':''}${yoy.toFixed(1)}%</span>` : '<span class="text-[var(--muted-foreground)]">Base</span>'}
+      </div>
+      <div class="text-lg font-semibold tabular">${fmt$(t.sales)}</div>
+      <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)] mt-1 tabular">
+        <span>Profit <strong class="${t.profit<0?'text-[var(--error)]':'text-[var(--success)]'}">${fmt$(t.profit)}</strong></span>
+        <span>${t.margin.toFixed(1)}% · ${fmtNum(t.orders)} ord</span>
+      </div>
+    </button>`;
+  }).join('');
+  const yc = document.getElementById('yearlyCards');
+  yc.innerHTML = yCards;
+  yc.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    state.y = (state.y === b.dataset.y) ? 'all' : b.dataset.y;
+    syncFilterControls(); renderAll();
+  }));
+}
+
+// --- PRODUCTS TAB ---
+function renderProducts() {
+  const scAgg = D.m.sc.map((name, i) => ({ name, idx:i, cat:D.m.scCat[i], s:0, p:0, q:0, l:0, lo:0, ds:0 }));
+  for (const row of D.sc) {
+    const [y,rg,sc,s,p,q,l,lo,ds] = row;
+    if (state.y !== 'all' && y !== +state.y) continue;
+    if (state.r !== 'all' && rg !== +state.r) continue;
+    if (state.c !== 'all' && D.m.scCat[sc] !== +state.c) continue;
+    const a = scAgg[sc]; a.s+=s; a.p+=p; a.q+=q; a.l+=l; a.lo+=lo; a.ds+=ds;
+  }
+  const list = scAgg.filter(x => x.l > 0).map(x => ({
+    ...x, margin: x.s ? x.p/x.s*100 : 0, disc: x.l ? x.ds/x.l*100 : 0
+  }));
+
+  const sortKey = state.scSort;
+  list.sort((a,b) => b[sortKey] - a[sortKey]);
+
+  const maxAbs = Math.max(...list.map(x => Math.abs(x[sortKey])), 1);
+  const el = document.getElementById('subcatBars');
+  el.innerHTML = list.map(x => {
+    const v = x[sortKey];
+    const isNeg = v < 0;
+    const pctW = Math.min(100, Math.abs(v) / maxAbs * 100);
+    const valStr = (sortKey==='profit'||sortKey==='sales') ? fmt$(v) : v.toFixed(1)+'%';
+    const col = sortKey==='profit' ? (isNeg?'var(--error)':'var(--success)') : sortKey==='disc' ? (v>20?'var(--error)':'var(--warning)') : sortKey==='margin' ? (isNeg?'var(--error)':'var(--chart-2)') : CAT_COLORS[x.cat];
+    return `<div class="grid grid-cols-12 items-center gap-2 text-xs py-1 rounded hover:bg-[var(--content)] px-1.5 sc-row" data-sc="${x.idx}">
+      <div class="col-span-4 sm:col-span-3 truncate font-medium" title="${x.name}">${x.name}</div>
+      <div class="col-span-5 sm:col-span-6 flex items-center gap-1">
+        ${sortKey==='profit'||sortKey==='margin'
+          ? `<div class="w-1/2 flex justify-end"><div class="h-3 rounded-l" style="width:${isNeg?pctW:0}%;background:var(--error)"></div></div>
+             <div class="w-px h-4 bg-[var(--border)]"></div>
+             <div class="w-1/2"><div class="h-3 rounded-r" style="width:${!isNeg?pctW:0}%;background:${col}"></div></div>`
+          : `<div class="w-full h-3 rounded bg-[var(--background)] overflow-hidden"><div class="h-full rounded" style="width:${pctW}%;background:${col}"></div></div>`
+        }
+      </div>
+      <div class="col-span-3 text-right tabular font-medium ${isNeg?'text-[var(--error)]':''}">${valStr}</div>
+    </div>`;
+  }).join('');
+
+  el.querySelectorAll('.sc-row').forEach(node => {
+    node.addEventListener('mouseenter', e => {
+      const d = scAgg[+node.dataset.sc];
+      const mgn = d.s ? d.p/d.s*100 : 0;
+      showTip(e, `<div class="font-semibold mb-1">${d.name} <span class="text-[var(--muted-foreground)] font-normal">(${D.m.c[d.cat]})</span></div>
+        <div>Sales: <strong class="tabular">${fmtFull$(d.s)}</strong></div>
+        <div>Profit: <strong class="tabular ${d.p<0?'text-[var(--error)]':'text-[var(--success)]'}">${fmtFull$(d.p)}</strong></div>
+        <div>Margin: <strong class="tabular">${mgn.toFixed(1)}%</strong></div>
+        <div>Avg Discount: <strong class="tabular">${d.l?(d.ds/d.l*100).toFixed(1):0}%</strong></div>
+        <div>Units: <strong class="tabular">${fmtNum(d.q)}</strong> · Loss lines: ${d.lo}/${d.l}</div>`);
+    });
+    node.addEventListener('mousemove', moveTip);
+    node.addEventListener('mouseleave', hideTip);
+  });
+
+  // Scatter plot: Sales (x) vs Margin % (y), bubble = avg disc
+  const scEl = document.getElementById('subcatScatter');
+  const W = 540, H = 340, pad = { t: 20, r: 24, b: 44, l: 50 };
+  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+  const maxS = Math.max(...list.map(x => x.s), 1000) * 1.12;
+  const minM = Math.min(-12, ...list.map(x => x.margin)) - 4;
+  const maxM = Math.max(48, ...list.map(x => x.margin)) + 4;
+  const xAt = s => pad.l + (s / maxS) * pw;
+  const yAt = m => pad.t + ph - ((m - minM) / (maxM - minM)) * ph;
+
+  let grid = '';
+  for (let i=0;i<=4;i++) {
+    const mv = minM + (maxM - minM) * i / 4;
+    const yy = yAt(mv);
+    grid += `<line x1="${pad.l}" x2="${W-pad.r}" y1="${yy}" y2="${yy}" stroke="var(--border)" stroke-dasharray="3,3" opacity="0.6"/>`;
+    grid += `<text x="${pad.l-8}" y="${yy+4}" text-anchor="end" fill="var(--muted-foreground)" font-size="12">${mv.toFixed(0)}%</text>`;
+    const sv = maxS * i / 4;
+    const xx = xAt(sv);
+    grid += `<line x1="${xx}" x2="${xx}" y1="${pad.t}" y2="${H-pad.b}" stroke="var(--border)" stroke-dasharray="3,3" opacity="0.4"/>`;
+    grid += `<text x="${xx}" y="${H-22}" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">${fmt$(sv).replace('.0','')}</text>`;
+  }
+  const zy = yAt(0);
+  const zeroLine = `<line x1="${pad.l}" x2="${W-pad.r}" y1="${zy}" y2="${zy}" stroke="var(--error)" stroke-width="1.2" stroke-dasharray="4,3"/>`;
+
+  const bubbles = list.map(d => {
+    const r = Math.max(6, Math.min(20, 4 + d.disc * 0.42));
+    const cx = xAt(d.s), cy = yAt(d.margin);
+    return `<g class="sc-bub" data-sc="${d.idx}" style="cursor:pointer">
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="${CAT_COLORS[d.cat]}" opacity="0.72" stroke="var(--card)" stroke-width="1.5"/>
+      <text x="${cx}" y="${cy - r - 3}" text-anchor="middle" fill="var(--foreground)" font-size="12">${d.name.length>10?d.name.slice(0,9)+'…':d.name}</text>
+    </g>`;
+  }).join('');
+
+  scEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" style="min-width:440px">
+    ${grid}${zeroLine}${bubbles}
+    <text x="${pad.l + pw/2}" y="${H-4}" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">Total Sales ($)</text>
+    <text x="14" y="${pad.t + ph/2}" text-anchor="middle" fill="var(--muted-foreground)" font-size="12" transform="rotate(-90 14 ${pad.t+ph/2})">Profit Margin (%)</text>
+  </svg>`;
+
+  scEl.querySelectorAll('.sc-bub').forEach(node => {
+    node.addEventListener('mouseenter', e => {
+      const d = list.find(x => x.idx === +node.dataset.sc);
+      if (!d) return;
+      showTip(e, `<div class="font-semibold mb-1">${d.name}</div>
+        <div>Sales: <strong class="tabular">${fmtFull$(d.s)}</strong></div>
+        <div>Profit: <strong class="tabular ${d.p<0?'text-[var(--error)]':'text-[var(--success)]'}">${fmtFull$(d.p)}</strong></div>
+        <div>Margin: <strong class="tabular">${d.margin.toFixed(1)}%</strong></div>
+        <div>Avg Discount: <strong class="tabular">${d.disc.toFixed(1)}%</strong></div>`);
+    });
+    node.addEventListener('mousemove', moveTip);
+    node.addEventListener('mouseleave', hideTip);
+  });
+
+  // Product table
+  const src = state.pList === 'profit' ? D.tpP : state.pList === 'loss' ? D.tpL : D.tpS;
+  const rows = src.filter(p => state.c === 'all' || p[1] === +state.c);
+  document.getElementById('productTableWrap').innerHTML = `
+    <table class="w-full text-xs border-collapse min-w-[600px]">
+      <thead>
+        <tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] text-left">
+          <th class="py-2 pr-3 font-medium">Product Name</th>
+          <th class="py-2 px-2 font-medium">Category</th>
+          <th class="py-2 px-2 font-medium">Sub-Cat</th>
+          <th class="py-2 px-2 text-right font-medium">Sales</th>
+          <th class="py-2 px-2 text-right font-medium">Profit</th>
+          <th class="py-2 px-2 text-right font-medium">Margin</th>
+          <th class="py-2 px-2 text-right font-medium">Qty</th>
+          <th class="py-2 pl-2 text-right font-medium">Avg Disc</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.length ? rows.map(p => {
+          const mgn = p[3] ? p[4]/p[3]*100 : 0;
+          return `<tr class="border-b border-[var(--border)] last:border-0 hover:bg-[var(--content)]">
+            <td class="py-2 pr-3 font-medium max-w-[260px] truncate" title="${p[0]}">${p[0]}</td>
+            <td class="py-2 px-2 text-[var(--muted-foreground)]">${D.m.c[p[1]]}</td>
+            <td class="py-2 px-2 text-[var(--muted-foreground)]">${D.m.sc[p[2]]}</td>
+            <td class="py-2 px-2 text-right tabular">${fmtFull$(p[3])}</td>
+            <td class="py-2 px-2 text-right tabular font-semibold ${p[4]<0?'text-[var(--error)]':'text-[var(--success)]'}">${fmtFull$(p[4])}</td>
+            <td class="py-2 px-2 text-right tabular">${mgn.toFixed(1)}%</td>
+            <td class="py-2 px-2 text-right tabular">${p[5]}</td>
+            <td class="py-2 pl-2 text-right tabular ${p[6]>25?'text-[var(--error)]':'text-[var(--muted-foreground)]'}">${p[6].toFixed(1)}%</td>
+          </tr>`;
+        }).join('') : `<tr><td colspan="8" class="py-6 text-center text-[var(--muted-foreground)]">No products in this list match the selected Category</td></tr>`}
+      </tbody>
+    </table>`;
+}
+
+// --- GEOGRAPHY TAB ---
+function renderGeo() {
+  // Aggregate states under current Year, Region, Category filters
+  const stAgg = D.m.st.map((name, i) => ({ idx:i, name, ab:D.m.stAb[i], reg:D.m.stReg[i], s:0, p:0, q:0, l:0, lo:0 }));
+  for (const row of D.st) {
+    const [y,st,ct,s,p,q,l,lo] = row;
+    if (state.y !== 'all' && y !== +state.y) continue;
+    if (state.r !== 'all' && D.m.stReg[st] !== +state.r) continue;
+    if (state.c !== 'all' && ct !== +state.c) continue;
+    const a = stAgg[st]; a.s+=s; a.p+=p; a.q+=q; a.l+=l; a.lo+=lo;
+  }
+  stAgg.forEach(a => a.margin = a.s ? a.p/a.s*100 : 0);
+
+  const active = stAgg.filter(a => a.l > 0);
+  const mm = state.mapMetric;
+  const maxPos = Math.max(...active.map(a => Math.max(0, a[mm])), 1);
+  const minNeg = Math.min(...active.map(a => Math.min(0, a[mm])), -1);
+
+  const tileColor = a => {
+    if (!a.l) return 'var(--content)';
+    const v = a[mm];
+    if (mm === 'sales') {
+      const t = Math.min(1, Math.pow(v / maxPos, 0.55));
+      return `color-mix(in srgb, var(--chart-1) ${Math.round(18 + t*82)}%, var(--card))`;
+    }
+    if (v >= 0) {
+      const t = Math.min(1, Math.pow(v / maxPos, 0.6));
+      return `color-mix(in srgb, var(--success) ${Math.round(18 + t*78)}%, var(--card))`;
+    } else {
+      const t = Math.min(1, Math.pow(Math.abs(v) / Math.abs(minNeg), 0.6));
+      return `color-mix(in srgb, var(--error) ${Math.round(18 + t*78)}%, var(--card))`;
+    }
+  };
+
+  const sz = 46, gap = 4, W = 12*(sz+gap)+gap, H = 6*(sz+gap)+gap;
+  const tiles = stAgg.map(a => {
+    const pos = TILE_POS[a.ab];
+    if (!pos) return '';
+    const x = gap + pos[0]*(sz+gap), y = gap + pos[1]*(sz+gap);
+    const isSel = state.selState === a.name;
+    const dimmed = state.r !== 'all' && a.reg !== +state.r;
+    const valStr = !a.l ? '—' : mm === 'margin' ? a.margin.toFixed(0)+'%' : fmt$(a[mm]).replace('.0','');
+    return `<g class="tile" data-st="${a.name}" opacity="${dimmed?0.25:1}">
+      <rect x="${x}" y="${y}" width="${sz}" height="${sz}" rx="6" fill="${tileColor(a)}"
+        stroke="${isSel?'var(--foreground)':'var(--border)'}" stroke-width="${isSel?2.2:1}"/>
+      <text x="${x+sz/2}" y="${y+20}" text-anchor="middle" fill="var(--foreground)" font-size="13" font-weight="600">${a.ab}</text>
+      <text x="${x+sz/2}" y="${y+35}" text-anchor="middle" fill="var(--foreground)" font-size="12" opacity="0.88">${a.l ? (mm==='margin'?a.margin.toFixed(0)+'%':fmt$(a[mm]).replace('$','').replace('.0','')) : ''}</text>
+    </g>`;
+  }).join('');
+
+  const mapEl = document.getElementById('usMap');
+  mapEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" style="min-width:520px">${tiles}</svg>`;
+  mapEl.querySelectorAll('.tile').forEach(node => {
+    node.addEventListener('click', () => { state.selState = node.dataset.st; renderGeo(); });
+    node.addEventListener('mouseenter', e => {
+      const d = stAgg.find(x => x.name === node.dataset.st);
+      if (!d) return;
+      showTip(e, `<div class="font-semibold mb-1">${d.name} (${D.m.r[d.reg]})</div>
+        <div>Sales: <strong class="tabular">${fmtFull$(d.s)}</strong></div>
+        <div>Profit: <strong class="tabular ${d.p<0?'text-[var(--error)]':'text-[var(--success)]'}">${fmtFull$(d.p)}</strong></div>
+        <div>Margin: <strong class="tabular">${d.margin.toFixed(1)}%</strong></div>
+        <div>Lines: <strong class="tabular">${d.l}</strong> (${d.lo} loss)</div>`);
+    });
+    node.addEventListener('mousemove', moveTip);
+    node.addEventListener('mouseleave', hideTip);
+  });
+
+  document.getElementById('mapLegend').innerHTML = mm === 'sales'
+    ? `<span>Lower Sales → Higher Sales</span><span class="flex items-center gap-1"><span class="w-16 h-2.5 rounded inline-block" style="background:linear-gradient(90deg,var(--card),var(--chart-1))"></span> ${fmt$(maxPos)}</span>`
+    : `<span class="flex items-center gap-1">${mm==='margin'?minNeg.toFixed(0)+'%':fmt$(minNeg)} <span class="w-24 h-2.5 rounded inline-block" style="background:linear-gradient(90deg,var(--error),var(--card),var(--success))"></span> ${mm==='margin'?maxPos.toFixed(0)+'%':fmt$(maxPos)}</span><span>Red = Loss · Green = Profit</span>`;
+
+  // State inspector
+  const sel = stAgg.find(x => x.name === state.selState) || active.sort((a,b)=>b.s-a.s)[0];
+  if (sel) {
+    // Yearly spark for this state
+    const sy = [0,1,2,3].map(y => {
+      let s=0,p=0;
+      for (const row of D.st) if (row[0]===y && row[1]===sel.idx && (state.c==='all'||row[2]===+state.c)) { s+=row[3]; p+=row[4]; }
+      return { y:D.m.y[y], s, p };
+    });
+    const maxSy = Math.max(...sy.map(x=>x.s), 1);
+    document.getElementById('stateInspector').innerHTML = `
+      <div class="flex items-start justify-between gap-2 pb-2 border-b border-[var(--border)]">
+        <div>
+          <div class="text-xs text-[var(--muted-foreground)]">${D.m.r[sel.reg]} Region</div>
+          <h3 class="text-lg font-semibold text-[var(--foreground)]">${sel.name}</h3>
+        </div>
+        <span class="px-2 py-0.5 rounded-md border border-[var(--border)] bg-[var(--content)] text-xs font-semibold">${sel.ab}</span>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 text-xs">
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-[var(--muted-foreground)]">Sales</div>
+          <div class="text-base font-semibold tabular mt-0.5">${fmtFull$(sel.s)}</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-[var(--muted-foreground)]">Profit</div>
+          <div class="text-base font-semibold tabular mt-0.5 ${sel.p<0?'text-[var(--error)]':'text-[var(--success)]'}">${fmtFull$(sel.p)}</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-[var(--muted-foreground)]">Profit Margin</div>
+          <div class="text-base font-semibold tabular mt-0.5">${sel.margin.toFixed(1)}%</div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)]">
+          <div class="text-[var(--muted-foreground)]">Loss-Making</div>
+          <div class="text-base font-semibold tabular mt-0.5">${sel.l?(sel.lo/sel.l*100).toFixed(0):0}% <span class="font-normal text-[var(--muted-foreground)]">(${sel.lo}/${sel.l})</span></div>
+        </div>
+      </div>
+      <div class="space-y-1.5 pt-1">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Yearly Trend (${state.c==='all'?'All Categories':D.m.c[+state.c]})</div>
+        ${sy.map(x => `<div class="flex items-center gap-2 text-xs">
+          <span class="w-10 text-[var(--muted-foreground)] tabular">${x.y}</span>
+          <div class="flex-1 h-2.5 rounded-full bg-[var(--background)] overflow-hidden">
+            <div class="h-full rounded-full" style="width:${Math.max(1,x.s/maxSy*100)}%;background:${x.p<0?'var(--error)':'var(--chart-1)'}"></div>
+          </div>
+          <span class="w-16 text-right tabular">${fmt$(x.s)}</span>
+          <span class="w-14 text-right tabular ${x.p<0?'text-[var(--error)]':'text-[var(--success)]'}">${fmt$(x.p)}</span>
+        </div>`).join('')}
+      </div>`;
+  }
+
+  // Top / Bottom 10 profit states
+  const renderStList = (id, arr, isNeg) => {
+    const mx = Math.max(...arr.map(x => Math.abs(x.p)), 1);
+    document.getElementById(id).innerHTML = arr.length ? arr.map(x => `
+      <div class="flex items-center gap-2 text-xs">
+        <span class="w-28 truncate font-medium">${x.name}</span>
+        <div class="flex-1 h-2.5 rounded-full bg-[var(--background)] overflow-hidden">
+          <div class="h-full rounded-full" style="width:${Math.max(2,Math.abs(x.p)/mx*100)}%;background:${x.p<0?'var(--error)':'var(--success)'}"></div>
+        </div>
+        <span class="w-16 text-right tabular font-semibold ${x.p<0?'text-[var(--error)]':'text-[var(--success)]'}">${fmt$(x.p)}</span>
+        <span class="w-12 text-right tabular text-[var(--muted-foreground)]">${x.margin.toFixed(0)}%</span>
+      </div>`).join('') : '<div class="text-xs text-[var(--muted-foreground)] py-4 text-center">None under current filters</div>';
+  };
+  renderStList('topStatesBars', active.slice().sort((a,b)=>b.p-a.p).slice(0,10), false);
+  renderStList('bottomStatesBars', active.filter(x=>x.p<0).sort((a,b)=>a.p-b.p).slice(0,10), true);
+
+  // Cities tables
+  const citTbl = (arr) => {
+    const filtered = arr.filter(c => state.r === 'all' || c[2] === +state.r);
+    return `<table class="w-full text-xs border-collapse min-w-[400px]">
+      <thead><tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] text-left">
+        <th class="py-1.5 pr-2 font-medium">City</th><th class="py-1.5 px-2 font-medium">State</th>
+        <th class="py-1.5 px-2 text-right font-medium">Sales</th><th class="py-1.5 px-2 text-right font-medium">Profit</th><th class="py-1.5 pl-2 text-right font-medium">Margin</th>
+      </tr></thead>
+      <tbody>${filtered.length ? filtered.map(c => `<tr class="border-b border-[var(--border)] last:border-0 hover:bg-[var(--content)]">
+        <td class="py-1.5 pr-2 font-medium">${c[0]}</td><td class="py-1.5 px-2 text-[var(--muted-foreground)]">${c[1]}</td>
+        <td class="py-1.5 px-2 text-right tabular">${fmtFull$(c[3])}</td>
+        <td class="py-1.5 px-2 text-right tabular font-semibold ${c[4]<0?'text-[var(--error)]':'text-[var(--success)]'}">${fmtFull$(c[4])}</td>
+        <td class="py-1.5 pl-2 text-right tabular">${c[3]?(c[4]/c[3]*100).toFixed(1):0}%</td>
+      </tr>`).join('') : '<tr><td colspan="5" class="py-4 text-center text-[var(--muted-foreground)]">No cities in this region</td></tr>'}</tbody></table>`;
+  };
+  document.getElementById('topCitiesWrap').innerHTML = citTbl(D.tCit);
+  document.getElementById('worstCitiesWrap').innerHTML = citTbl(D.wCit);
+}
+
+// --- DISCOUNTS & SHIPPING TAB ---
+function renderDiscounts() {
+  const buckets = D.m.db.map((label, i) => ({ idx:i, label, s:0, p:0, q:0, l:0, lo:0 }));
+  for (const row of D.db) {
+    const [y,rg,ct,db,s,p,q,l,lo] = row;
+    if (!matchFilter(y,rg,ct)) continue;
+    const b = buckets[db]; b.s+=s; b.p+=p; b.q+=q; b.l+=l; b.lo+=lo;
+  }
+  buckets.forEach(b => {
+    b.margin = b.s ? b.p/b.s*100 : 0;
+    b.lossRate = b.l ? b.lo/b.l*100 : 0;
+  });
+
+  const profitNoDisc = buckets[0].p;
+  const lossAbove20 = buckets.slice(3).reduce((a,b)=>a+b.p, 0);
+  const linesAbove20 = buckets.slice(3).reduce((a,b)=>a+b.l, 0);
+  const totalLines = buckets.reduce((a,b)=>a+b.l, 0) || 1;
+  document.getElementById('discInsight').innerHTML = `
+    <div class="space-y-0.5">
+      <div class="text-sm font-semibold text-[var(--foreground)]">Critical Margin Cliff Above 20% Discount</div>
+      <div class="text-xs text-[var(--muted-foreground)]">
+        Full-price orders (0% off) generate <strong class="text-[var(--success)]">${fmtFull$(profitNoDisc)}</strong> (${buckets[0].margin.toFixed(1)}% margin, 0% losses).
+        Orders discounted <strong>over 20%</strong> (${(linesAbove20/totalLines*100).toFixed(1)}% of lines) destroy <strong class="text-[var(--error)]">${fmtFull$(lossAbove20)}</strong> in net profit.
+      </div>
+    </div>
+    <span class="px-3 py-1.5 rounded-lg border border-[var(--error)] bg-[var(--background)] text-xs font-semibold text-[var(--error)] tabular">
+      ${fmtFull$(lossAbove20)} lost at &gt;20% off
+    </span>`;
+
+  // Dual chart: Profit bars + Loss rate % line
+  const el = document.getElementById('discountChart');
+  const W = 620, H = 270, pad = { t: 24, r: 50, b: 36, l: 58 };
+  const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+  const minP = Math.min(-1000, ...buckets.map(b => b.p)) * 1.15;
+  const maxP = Math.max(1000, ...buckets.map(b => b.p)) * 1.15;
+  const spanP = (maxP - minP) || 1;
+  const bw = pw / 6 * 0.54;
+  const xAt = i => pad.l + (i + 0.5) * (pw / 6);
+  const yP = v => pad.t + ph - ((v - minP) / spanP) * ph;
+  const yR = r => pad.t + ph - (r / 100) * ph;
+  const zy = yP(0);
+
+  let grid = '';
+  for (let i=0;i<=4;i++) {
+    const vp = minP + spanP * i / 4;
+    const yy = yP(vp);
+    grid += `<line x1="${pad.l}" x2="${W-pad.r}" y1="${yy}" y2="${yy}" stroke="var(--border)" stroke-dasharray="3,3" opacity="0.6"/>`;
+    grid += `<text x="${pad.l-8}" y="${yy+4}" text-anchor="end" fill="var(--muted-foreground)" font-size="12">${fmt$(vp).replace('.0','')}</text>`;
+    const vr = i * 25;
+    grid += `<text x="${W-pad.r+8}" y="${yR(vr)+4}" text-anchor="start" fill="var(--muted-foreground)" font-size="12">${vr}%</text>`;
+  }
+
+  const bars = buckets.map((b,i) => {
+    const y = b.p >= 0 ? yP(b.p) : zy;
+    const h = Math.max(2, Math.abs(yP(b.p) - zy));
+    return `<rect x="${xAt(i)-bw/2}" y="${y}" width="${bw}" height="${h}" rx="3" fill="${b.p<0?'var(--error)':'var(--success)'}" opacity="0.82" class="db-hit" data-idx="${i}" style="cursor:pointer"/>
+      <text x="${xAt(i)}" y="${H-12}" text-anchor="middle" fill="var(--foreground)" font-size="12" font-weight="500">${b.label}</text>`;
+  }).join('');
+
+  const linePts = buckets.map((b,i) => `${xAt(i)},${yR(b.lossRate)}`).join(' ');
+  const dots = buckets.map((b,i) => `<circle cx="${xAt(i)}" cy="${yR(b.lossRate)}" r="4.5" fill="var(--warning)" stroke="var(--card)" stroke-width="1.5" class="db-hit" data-idx="${i}" style="cursor:pointer"/>`).join('');
+
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" class="w-full h-auto" style="min-width:460px">
+    ${grid}
+    <line x1="${pad.l}" x2="${W-pad.r}" y1="${zy}" y2="${zy}" stroke="var(--foreground)" stroke-width="1" opacity="0.5"/>
+    ${bars}
+    <polyline fill="none" stroke="var(--warning)" stroke-width="2.2" points="${linePts}"/>
+    ${dots}
+  </svg>
+  <div class="flex flex-wrap items-center justify-center gap-4 text-xs text-[var(--muted-foreground)] pt-1">
+    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:var(--success)"></span>Net Profit</span>
+    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:var(--error)"></span>Net Loss</span>
+    <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:var(--warning)"></span>% Lines Losing Money</span>
+  </div>`;
+
+  el.querySelectorAll('.db-hit').forEach(node => {
+    node.addEventListener('mouseenter', e => {
+      const b = buckets[+node.dataset.idx];
+      showTip(e, `<div class="font-semibold mb-1">Discount Tier: ${b.label}</div>
+        <div>Sales: <strong class="tabular">${fmtFull$(b.s)}</strong></div>
+        <div>Profit: <strong class="tabular ${b.p<0?'text-[var(--error)]':'text-[var(--success)]'}">${fmtFull$(b.p)}</strong></div>
+        <div>Margin: <strong class="tabular">${b.margin.toFixed(1)}%</strong></div>
+        <div>Loss Rate: <strong class="tabular">${b.lossRate.toFixed(1)}%</strong> (${b.lo}/${b.l} lines)</div>`);
+    });
+    node.addEventListener('mousemove', moveTip);
+    node.addEventListener('mouseleave', hideTip);
+  });
+
+  // Policy simulator
+  const capLabels = ['0% (No Discounts)', '19%', '20%', '39%', '59%', 'No Cap'];
+  document.getElementById('capLabel').textContent = capLabels[state.capIdx];
+  const curProfit = buckets.reduce((a,b)=>a+b.p, 0);
+  const curSales = buckets.reduce((a,b)=>a+b.s, 0) || 1;
+  const affectedBuckets = buckets.slice(state.capIdx + 1);
+  const eliminatedLoss = affectedBuckets.reduce((a,b) => a + Math.min(0, b.p), 0);
+  const newProfit = curProfit - eliminatedLoss;
+  const gainPct = curProfit ? ((newProfit - curProfit)/Math.abs(curProfit)*100) : 0;
+  document.getElementById('simOutput').innerHTML = `
+    <div class="flex justify-between text-xs"><span class="text-[var(--muted-foreground)]">Current Net Profit</span><span class="tabular font-medium">${fmtFull$(curProfit)}</span></div>
+    <div class="flex justify-between text-xs"><span class="text-[var(--muted-foreground)]">Losses Above Cap</span><span class="tabular font-medium text-[var(--error)]">${fmtFull$(eliminatedLoss)}</span></div>
+    <div class="flex justify-between text-sm pt-1.5 border-t border-[var(--border)]">
+      <span class="font-medium">Projected Profit</span>
+      <span class="tabular font-semibold text-[var(--success)]">${fmtFull$(newProfit)}</span>
+    </div>
+    <div class="text-xs text-[var(--muted-foreground)]">
+      New margin: <strong class="tabular text-[var(--foreground)]">${(newProfit/curSales*100).toFixed(1)}%</strong>
+      (${gainPct > 0 ? `<span class="text-[var(--success)]">+${gainPct.toFixed(0)}% lift</span>` : 'no change'}) · ${fmtNum(affectedBuckets.reduce((a,b)=>a+b.l,0))} lines affected
+    </div>`;
+
+  // Discount table
+  document.getElementById('discountTableWrap').innerHTML = `
+    <table class="w-full text-xs border-collapse min-w-[440px]">
+      <thead><tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] text-left">
+        <th class="py-1.5 pr-2 font-medium">Tier</th><th class="py-1.5 px-2 text-right font-medium">Lines</th>
+        <th class="py-1.5 px-2 text-right font-medium">Sales</th><th class="py-1.5 px-2 text-right font-medium">Profit</th>
+        <th class="py-1.5 px-2 text-right font-medium">Margin</th><th class="py-1.5 pl-2 text-right font-medium">Loss %</th>
+      </tr></thead>
+      <tbody>${buckets.map(b => `<tr class="border-b border-[var(--border)] last:border-0 hover:bg-[var(--content)]">
+        <td class="py-2 pr-2 font-medium">${b.label}</td>
+        <td class="py-2 px-2 text-right tabular">${fmtNum(b.l)}</td>
+        <td class="py-2 px-2 text-right tabular">${fmtFull$(b.s)}</td>
+        <td class="py-2 px-2 text-right tabular font-semibold ${b.p<0?'text-[var(--error)]':'text-[var(--success)]'}">${fmtFull$(b.p)}</td>
+        <td class="py-2 px-2 text-right tabular">${b.margin.toFixed(1)}%</td>
+        <td class="py-2 pl-2 text-right tabular ${b.lossRate>50?'text-[var(--error)] font-semibold':''}">${b.lossRate.toFixed(1)}%</td>
+      </tr>`).join('')}</tbody>
+    </table>`;
+
+  // Ship mode cards
+  const shAgg = D.m.sh.map((name, i) => ({ name, idx:i, s:0, p:0, q:0, l:0, ld:0 }));
+  for (const row of D.sh) {
+    const [y,rg,ct,sh,s,p,q,l,ld] = row;
+    if (!matchFilter(y,rg,ct)) continue;
+    const a = shAgg[sh]; a.s+=s; a.p+=p; a.q+=q; a.l+=l; a.ld+=ld;
+  }
+  const totShS = shAgg.reduce((a,b)=>a+b.s,0) || 1;
+  document.getElementById('shipModeCards').innerHTML = shAgg.map((sh, i) => {
+    const lead = sh.l ? sh.ld/sh.l : 0;
+    const mgn = sh.s ? sh.p/sh.s*100 : 0;
+    const share = sh.s / totShS * 100;
+    return `<div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3 space-y-1.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="font-semibold text-[var(--foreground)]">${sh.name}</span>
+        <span class="flex items-center gap-2 tabular">
+          <span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">⏱ ${lead.toFixed(2)} days</span>
+          <span class="font-semibold">${fmt$(sh.s)}</span>
+          <span class="${mgn<0?'text-[var(--error)]':'text-[var(--success)]'}">${mgn.toFixed(1)}% mgn</span>
+        </span>
+      </div>
+      <div class="w-full h-2 rounded-full bg-[var(--card)] overflow-hidden">
+        <div class="h-full rounded-full" style="width:${Math.max(1,share)}%;background:var(--chart-${i+1})"></div>
+      </div>
+      <div class="text-xs text-[var(--muted-foreground)] tabular">${share.toFixed(1)}% of sales · ${fmtNum(sh.l)} lines · ${fmtFull$(sh.p)} profit</div>
+    </div>`;
+  }).join('');
+}
+
+// --- EXPLORER TAB ---
+function renderExplorer() {
+  const q = state.orderSearch.trim().toLowerCase();
+  let rows = D.ord.filter(o => {
+    // [oid, date, y, rg, st, city, sg, sh, cats[], sales, profit, qty, disc]
+    if (state.y !== 'all' && o[2] !== +state.y) return false;
+    if (state.r !== 'all' && o[3] !== +state.r) return false;
+    if (state.c !== 'all' && !o[8].includes(+state.c)) return false;
+    if (state.orderFilt === 'profit' && o[10] < 0) return false;
+    if (state.orderFilt === 'loss' && o[10] >= 0) return false;
+    if (q) {
+      const hay = `${o[0]} ${o[4]} ${o[5]} ${D.m.r[o[3]]} ${D.m.sg[o[6]]}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const colMap = { oid:0, date:1, city:5, sales:9, profit:10, qty:11, disc:12 };
+  const ci = colMap[state.orderSort.col];
+  rows.sort((a,b) => (a[ci] > b[ci] ? 1 : a[ci] < b[ci] ? -1 : 0) * state.orderSort.dir);
+
+  const arrow = col => state.orderSort.col === col ? (state.orderSort.dir === 1 ? ' ▲' : ' ▼') : '';
+  document.getElementById('ordersTableWrap').innerHTML = `
+    <table class="w-full text-xs border-collapse min-w-[760px]">
+      <thead><tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] text-left">
+        <th data-col="oid" class="sortable py-2 pr-2 font-medium">Order ID${arrow('oid')}</th>
+        <th data-col="date" class="sortable py-2 px-2 font-medium">Date${arrow('date')}</th>
+        <th data-col="city" class="sortable py-2 px-2 font-medium">City, State${arrow('city')}</th>
+        <th class="py-2 px-2 font-medium">Region</th>
+        <th class="py-2 px-2 font-medium">Segment</th>
+        <th class="py-2 px-2 font-medium">Ship Mode</th>
+        <th data-col="sales" class="sortable py-2 px-2 text-right font-medium">Sales${arrow('sales')}</th>
+        <th data-col="profit" class="sortable py-2 px-2 text-right font-medium">Profit${arrow('profit')}</th>
+        <th data-col="qty" class="sortable py-2 px-2 text-right font-medium">Qty${arrow('qty')}</th>
+        <th data-col="disc" class="sortable py-2 pl-2 text-right font-medium">Avg Disc${arrow('disc')}</th>
+      </tr></thead>
+      <tbody>
+        ${rows.length ? rows.map(o => `<tr class="border-b border-[var(--border)] last:border-0 hover:bg-[var(--content)]">
+          <td class="py-2 pr-2 font-mono font-medium">${o[0]}</td>
+          <td class="py-2 px-2 text-[var(--muted-foreground)] tabular">${o[1]}</td>
+          <td class="py-2 px-2">${o[5]}, <span class="text-[var(--muted-foreground)]">${o[4]}</span></td>
+          <td class="py-2 px-2 text-[var(--muted-foreground)]">${D.m.r[o[3]]}</td>
+          <td class="py-2 px-2 text-[var(--muted-foreground)]">${D.m.sg[o[6]]}</td>
+          <td class="py-2 px-2 text-[var(--muted-foreground)]">${D.m.sh[o[7]]}</td>
+          <td class="py-2 px-2 text-right tabular font-medium">${fmtFull$(o[9])}</td>
+          <td class="py-2 px-2 text-right tabular font-semibold ${o[10]<0?'text-[var(--error)]':'text-[var(--success)]'}">${fmtFull$(o[10])}</td>
+          <td class="py-2 px-2 text-right tabular">${o[11]}</td>
+          <td class="py-2 pl-2 text-right tabular ${o[12]>25?'text-[var(--error)] font-medium':'text-[var(--muted-foreground)]'}">${o[12]}%</td>
+        </tr>`).join('') : '<tr><td colspan="10" class="py-6 text-center text-[var(--muted-foreground)]">No matching notable orders</td></tr>'}
+      </tbody>
+    </table>`;
+
+  document.querySelectorAll('#ordersTableWrap th.sortable').forEach(th => {
+    th.addEventListener('click', () => {
+      const col = th.dataset.col;
+      if (state.orderSort.col === col) state.orderSort.dir *= -1;
+      else state.orderSort = { col, dir: -1 };
+      renderExplorer();
+    });
+  });
+
+  const custs = D.tCus.filter(c => state.r === 'all' || c[2] === +state.r);
+  document.getElementById('customersTableWrap').innerHTML = `
+    <table class="w-full text-xs border-collapse min-w-[520px]">
+      <thead><tr class="border-b border-[var(--border)] text-[var(--muted-foreground)] text-left">
+        <th class="py-1.5 pr-2 font-medium">Customer ID</th>
+        <th class="py-1.5 px-2 font-medium">Segment</th>
+        <th class="py-1.5 px-2 font-medium">Primary Region</th>
+        <th class="py-1.5 px-2 text-right font-medium">Orders</th>
+        <th class="py-1.5 px-2 text-right font-medium">Sales</th>
+        <th class="py-1.5 px-2 text-right font-medium">Profit</th>
+        <th class="py-1.5 pl-2 text-right font-medium">Margin</th>
+      </tr></thead>
+      <tbody>${custs.length ? custs.map(c => `<tr class="border-b border-[var(--border)] last:border-0 hover:bg-[var(--content)]">
+        <td class="py-1.5 pr-2 font-mono font-medium">${c[0]}</td>
+        <td class="py-1.5 px-2 text-[var(--muted-foreground)]">${D.m.sg[c[1]]}</td>
+        <td class="py-1.5 px-2 text-[var(--muted-foreground)]">${D.m.r[c[2]]}</td>
+        <td class="py-1.5 px-2 text-right tabular">${c[5]}</td>
+        <td class="py-1.5 px-2 text-right tabular font-medium">${fmtFull$(c[3])}</td>
+        <td class="py-1.5 px-2 text-right tabular font-semibold ${c[4]<0?'text-[var(--error)]':'text-[var(--success)]'}">${fmtFull$(c[4])}</td>
+        <td class="py-1.5 pl-2 text-right tabular">${c[3]?(c[4]/c[3]*100).toFixed(1):0}%</td>
+      </tr>`).join('') : '<tr><td colspan="7" class="py-4 text-center text-[var(--muted-foreground)]">No top customers in this region</td></tr>'}</tbody>
+    </table>`;
+}
+
+// --- SYNC & DISPATCH ---
+function syncFilterControls() {
+  document.getElementById('fYear').value = state.y;
+  document.getElementById('fRegion').value = state.r;
+  document.getElementById('fCat').value = state.c;
+}
+
+function renderActiveTab() {
+  if (state.tab === 'overview') renderOverview();
+  else if (state.tab === 'products') renderProducts();
+  else if (state.tab === 'geo') renderGeo();
+  else if (state.tab === 'discounts') renderDiscounts();
+  else if (state.tab === 'explorer') renderExplorer();
+}
+
+function renderAll() {
+  renderFilterSummary();
+  renderKPIs();
+  renderActiveTab();
+}
+
+// Event Wiring
+document.getElementById('fYear').addEventListener('change', e => { state.y = e.target.value; renderAll(); });
+document.getElementById('fRegion').addEventListener('change', e => { state.r = e.target.value; renderAll(); });
+document.getElementById('fCat').addEventListener('change', e => { state.c = e.target.value; renderAll(); });
+document.getElementById('resetBtn').addEventListener('click', () => {
+  state.y='all'; state.r='all'; state.c='all'; state.orderSearch=''; state.orderFilt='all';
+  document.getElementById('orderSearch').value='';
+  syncFilterControls(); renderAll();
+});
+document.getElementById('toggleFiltersBtn').addEventListener('click', () => {
+  document.getElementById('filterBar').classList.toggle('hidden');
+  document.getElementById('filterBar').classList.toggle('flex');
+});
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.tab = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => {
+      const act = b.dataset.tab === state.tab;
+      b.classList.toggle('border-[var(--primary)]', act);
+      b.classList.toggle('text-[var(--foreground)]', act);
+      b.classList.toggle('border-transparent', !act);
+      b.classList.toggle('text-[var(--muted-foreground)]', !act);
+    });
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('hidden', p.id !== `tab-${state.tab}`));
+    renderActiveTab();
+  });
+});
+
+function wireGroup(selector, key, attr, cb) {
+  document.querySelectorAll(selector).forEach(btn => {
+    btn.addEventListener('click', () => {
+      state[key] = btn.dataset[attr];
+      document.querySelectorAll(selector).forEach(b => {
+        const act = b.dataset[attr] === state[key];
+        b.classList.toggle('pill-active', act);
+        b.classList.toggle('text-[var(--muted-foreground)]', !act);
+      });
+      cb();
+    });
+  });
+}
+
+wireGroup('.gran-btn', 'gran', 'gran', renderTrendChart);
+wireGroup('.tmetric-btn', 'tmetric', 'tmetric', renderTrendChart);
+wireGroup('.scsort-btn', 'scSort', 'scsort', renderProducts);
+wireGroup('.plist-btn', 'pList', 'plist', renderProducts);
+wireGroup('.mapmetric-btn', 'mapMetric', 'mapmetric', renderGeo);
+wireGroup('.ofilt-btn', 'orderFilt', 'ofilt', renderExplorer);
+
+document.getElementById('capSlider').addEventListener('input', e => {
+  state.capIdx = +e.target.value;
+  renderDiscounts();
+});
+document.getElementById('orderSearch').addEventListener('input', e => {
+  state.orderSearch = e.target.value;
+  renderExplorer();
+});
+
+window.addEventListener('themechange', renderActiveTab);
+window.addEventListener('resize', () => {
+  clearTimeout(window._rzT);
+  window._rzT = setTimeout(() => { if (state.tab === 'overview') renderTrendChart(); }, 150);
+});
+
+// Initial render
+renderAll();
+</script>
+</body>
+</html>
